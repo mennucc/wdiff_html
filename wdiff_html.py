@@ -50,6 +50,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </head>
 <body>
    <h1>Word Diff</h1>
+{metadata_section}
 Difference between
     <pre>
 {old_file}
@@ -200,11 +201,16 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
                 print(f"Files {old_file} and {new_file} are identical")
             return False
         
+        metadata_section = getattr(args, 'diff_metadata', '')
+        if metadata_section:
+            metadata_section = f'   <p class="commit-meta">{html.escape(metadata_section)}</p>\n'
+        
         # Generate HTML output
         html_output = HTML_TEMPLATE.format(
             diff_content=diff_content,
             old_file=html.escape(old_file),
-            new_file=html.escape(new_file)
+            new_file=html.escape(new_file),
+            metadata_section=metadata_section
         )
         
         # Write output
@@ -429,6 +435,12 @@ Examples:
                 print(f"Error: Invalid git reference for old commit '{args.old}': {exc}", file=sys.stderr)
                 return False
         
+        author = commit_new.author.name if commit_new.author else "Unknown"
+        email = commit_new.author.email if commit_new.author else ""
+        date_str = commit_new.committed_datetime.isoformat()
+        sha_short = commit_new.hexsha[:8]
+        author_part = author if not email else f"{author} <{email}>"
+        args.diff_metadata = f"Commit {sha_short} by {author_part} on {date_str}"
         
         tmp_old = extract_git(repo, commit_old)
         tmp_new = extract_git(repo, commit_new)
