@@ -15,6 +15,7 @@ import os
 import argparse
 import tempfile
 import shutil
+import filecmp
 from pathlib import Path
 import html
 try:
@@ -110,6 +111,15 @@ def escape_html_in_file(input_file, output_file):
         print(f"Error processing file {input_file}: {e}", file=sys.stderr)
         return False
 
+def files_are_identical(file1, file2):
+    """Return True if both files exist and have identical binary content."""
+    if not (os.path.exists(file1) and os.path.exists(file2)):
+        return False
+    try:
+        return filecmp.cmp(file1, file2, shallow=False)
+    except OSError:
+        return False
+
 def run_wdiff(old_file, new_file, wdiff_options):
     """Run wdiff with HTML markup options."""
     try:
@@ -143,13 +153,29 @@ def run_wdiff(old_file, new_file, wdiff_options):
 def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
     """Process a single pair of files and generate HTML diff."""
     
-    # Check if files are binary
-    if os.path.exists(old_file) and is_binary_file(old_file):
-        print(f"Binary files {old_file} and {new_file} differ")
+    old_exists = os.path.exists(old_file)
+    new_exists = os.path.exists(new_file)
+    
+    if not old_exists and not new_exists:
+        print(f"Error: Neither {old_file} nor {new_file} exists", file=sys.stderr)
         return False
-    if os.path.exists(new_file) and is_binary_file(new_file):
-        print(f"Binary files {old_file} and {new_file} differ")
-        return False
+    
+    is_old_binary = old_exists and is_binary_file(old_file)
+    is_new_binary = new_exists and is_binary_file(new_file)
+    
+    if is_old_binary or is_new_binary:
+        if old_exists and new_exists:
+            if files_are_identical(old_file, new_file):
+                if args.report_identical_files:
+                    print(f"Files {old_file} and {new_file} are identical")
+                return False
+            print(f"Binary files {old_file} and {new_file} differ")
+            return False
+        else:
+            present_file = new_file if new_exists else old_file
+            if not args.treat_absent_as_empty:
+                print(f"Only in {os.path.dirname(present_file)}: {os.path.basename(present_file)}")
+                return False
     
     # Create temporary files for HTML-escaped content
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as tmp_old, \
@@ -159,19 +185,11 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
         tmp_new_path = tmp_new.name
     
     try:
-        # Handle missing files if -N option is present
-        old_exists = os.path.exists(old_file)
-        new_exists = os.path.exists(new_file)
-        
-        if not old_exists and not new_exists:
-            print(f"Error: Neither {old_file} nor {new_file} exists", file=sys.stderr)
-            return False
-        
         if not old_exists:
+            # Handle missing old file
             if not args.treat_absent_as_empty:
                 print(f"Only in {os.path.dirname(new_file)}: {os.path.basename(new_file)}")
                 return False
-            # Create empty temp file for missing old file
             open(tmp_old_path, 'w').close()
         else:
             if not escape_html_in_file(old_file, tmp_old_path):
@@ -182,7 +200,6 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
             if not args.treat_absent_as_empty:
                 print(f"Only in {os.path.dirname(old_file)}: {os.path.basename(old_file)}")
                 return False
-            # Create empty temp file for missing new file
             open(tmp_new_path, 'w').close()
         else:
             if not escape_html_in_file(new_file, tmp_new_path):
