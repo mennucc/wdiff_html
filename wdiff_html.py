@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+
+## https://claude.ai/public/artifacts/6c180357-ab0d-4a07-9a4f-e72296e0b6d5
+
+"""
+Script to generate HTML diff output from wdiff with colored changes
+Supports recursive directory comparison similar to diff -r
+Usage: python wdiff-html.py [options] old_file new_file
+       python wdiff-html.py [options] -r old_dir new_dir -o output_dir
+"""
+
+import sys
+import subprocess
+import os
+import argparse
+import tempfile
+import shutil
+from pathlib import Path
+import html
+
+HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Word Diff</title>
+    <style>
+        body {{
+            font-family: monospace;
+            margin: 20px;
+            line-height: 1.6;
+        }}
+        .deleted {{
+            background-color: #ffdddd;
+            color: #aa0000;
+        }}
+        .added {{
+            background-color: #ddffdd;
+            color: #00aa00;
+        }}
+        pre {{
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }}
+    </style>
+</head>
+<body>
+   <h1>Word Diff</h1>
+Difference between
+    <pre>
+{old_file}
+    </pre>
+and
+    <pre>
+{new_file}
+    </pre>
+
+   <h2>Word Diff Results</h2>
+    <pre>
+{diff_content}
+    </pre>
+</body>
+</html>
+"""
+
+def check_wdiff_installed():
+    """Check if wdiff is installed and available."""
+    try:
+        subprocess.run(['wdiff', '--version'], 
+                      capture_output=True, 
+                      check=True)
+        return True
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return False
+
+def is_binary_file(filepath):
+    """Check if a file is binary."""
+    try:
+        with open(filepath, 'rb') as f:
+            chunk = f.read(8192)
+            # Check for null bytes which indicate binary
+            return b'\x00' in chunk
+    except Exception:
+        return False
+
+def escape_html_in_file(input_file, output_file):
+    """
+    Read input file, escape HTML special characters, write to output file.
+    """
+    try:
+        with open(input_file, 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        # Escape HTML special characters
+        escaped_content = html.escape(content, quote=True)
+        
+        with open(output_file, 'w', encoding='utf-8') as f:
+            f.write(escaped_content)
+        
+        return True
+    except UnicodeDecodeError:
+        # File is not text or has encoding issues
+        return False
+    except Exception as e:
+        print(f"Error processing file {input_file}: {e}", file=sys.stderr)
+        return False
+
+def run_wdiff(old_file, new_file, wdiff_options):
+    """Run wdiff with HTML markup options."""
+    try:
+        # Build wdiff command with options
+        cmd = ['wdiff']
+        cmd.extend(wdiff_options)
+        cmd.extend([
+            '-w', '<span class="deleted">',
+            '-x', '</span>',
+            '-y', '<span class="added">',
+            '-z', '</span>',
+            old_file,
+            new_file
+        ])
+        
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        
+        # wdiff returns:
+        # 0 - no differences
+        # 1 - differences found
+        # 2 - error
+        if result.returncode in (0, 1):
+            return result.stdout, result.returncode == 0
+        else:
+            print(f"Error running wdiff: {result.stderr}", file=sys.stderr)
+            return None, None
+    except FileNotFoundError:
+        print("Error: wdiff command not found", file=sys.stderr)
+        sys.exit(1)
+
+def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
+    """Process a single pair of files and generate HTML diff."""
+    
+    # Check if files are binary
+    if os.path.exists(old_file) and is_binary_file(old_file):
+        print(f"Binary files {old_file} and {new_file} differ")
+        return False
+    if os.path.exists(new_file) and is_binary_file(new_file):
+        print(f"Binary files {old_file} and {new_file} differ")
+        return False
+    
+    # Create temporary files for HTML-escaped content
+    with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as tmp_old, \
+         tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as tmp_new:
+        
+        tmp_old_path = tmp_old.name
+        tmp_new_path = tmp_new.name
+    
+    try:
+        # Handle missing files if -N option is present
+        old_exists = os.path.exists(old_file)
+        new_exists = os.path.exists(new_file)
+        
+        if not old_exists and not new_exists:
+            print(f"Error: Neither {old_file} nor {new_file} exists", file=sys.stderr)
+            return False
+        
+        if not old_exists:
+            if not args.treat_absent_as_empty:
+                print(f"Only in {os.path.dirname(new_file)}: {os.path.basename(new_file)}")
+                return False
+            # Create empty temp file for missing old file
+            open(tmp_old_path, 'w').close()
+        else:
+            if not escape_html_in_file(old_file, tmp_old_path):
+                print(f"Error: Could not process {old_file} (binary or encoding issue)", file=sys.stderr)
+                return False
+        
+        if not new_exists:
+            if not args.treat_absent_as_empty:
+                print(f"Only in {os.path.dirname(old_file)}: {os.path.basename(old_file)}")
+                return False
+            # Create empty temp file for missing new file
+            open(tmp_new_path, 'w').close()
+        else:
+            if not escape_html_in_file(new_file, tmp_new_path):
+                print(f"Error: Could not process {new_file} (binary or encoding issue)", file=sys.stderr)
+                return False
+        
+        # Run wdiff on escaped temporary files
+        diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options)
+        
+        if diff_content is None:
+            return False
+        
+        # Handle identical files
+        if files_identical:
+            if args.report_identical_files:
+                print(f"Files {old_file} and {new_file} are identical")
+            return False
+        
+        # Generate HTML output
+        html_output = HTML_TEMPLATE.format(
+            diff_content=diff_content,
+            old_file=html.escape(old_file),
+            new_file=html.escape(new_file)
+        )
+        
+        # Write output
+        if output_file:
+            # Check if file exists and -f is not given
+            if os.path.exists(output_file) and not args.force:
+                print(f"Error: Output file {output_file} already exists. Use -f to overwrite.", file=sys.stderr)
+                return False
+            os.makedirs(os.path.dirname(output_file) or '.', exist_ok=True)
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write(html_output)
+        else:
+            print(html_output)
+        
+        return True
+        
+    finally:
+        # Clean up temporary files
+        try:
+            os.unlink(tmp_old_path)
+            os.unlink(tmp_new_path)
+        except:
+            pass
+
+def collect_files_recursive(directory):
+    """Recursively collect all files in a directory with their relative paths."""
+    files = {}
+    dir_path = Path(directory)
+    for file_path in dir_path.rglob('*'):
+        if file_path.is_file():
+            rel_path = file_path.relative_to(dir_path)
+            files[str(rel_path)] = str(file_path)
+    return files
+
+def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
+    """Process two directories recursively."""
+    
+    if not os.path.isdir(old_dir):
+        print(f"Error: {old_dir} is not a directory", file=sys.stderr)
+        sys.exit(1)
+    
+    if not os.path.isdir(new_dir):
+        print(f"Error: {new_dir} is not a directory", file=sys.stderr)
+        sys.exit(1)
+    
+    if not output_dir:
+        print("Error: -o OUTDIR must be specified with -r option", file=sys.stderr)
+        sys.exit(1)
+    
+    # Collect all files from both directories
+    old_files = collect_files_recursive(old_dir)
+    new_files = collect_files_recursive(new_dir)
+    
+    # Get union of all relative paths
+    all_rel_paths = set(old_files.keys()) | set(new_files.keys())
+    
+    files_processed = 0
+    
+    for rel_path in sorted(all_rel_paths):
+        old_file = old_files.get(rel_path)
+        new_file = new_files.get(rel_path)
+        
+        # Construct paths
+        if old_file is None:
+            old_file = os.path.join(old_dir, rel_path)
+        if new_file is None:
+            new_file = os.path.join(new_dir, rel_path)
+        
+        output_file = os.path.join(output_dir, rel_path + '.html')
+        
+        try:
+            if process_file_pair(old_file, new_file, output_file, wdiff_options, args):
+                files_processed += 1
+                print(f"Generated: {output_file}")
+        except Exception as e:
+            print(f"Error processing {rel_path}: {e}", file=sys.stderr)
+            continue
+    
+    if files_processed == 0:
+        print("No differences found or no files processed")
+
+def validate_wdiff_options(args):
+    """Validate and collect wdiff options to pass through."""
+    wdiff_options = []
+    
+    # These options are valid for wdiff
+    if args.ignore_case:
+        wdiff_options.append('-i')
+    if args.no_deleted:
+        wdiff_options.append('-1')
+    if args.no_inserted:
+        wdiff_options.append('-2')
+    if args.no_common:
+        wdiff_options.append('-3')
+    if args.avoid_wraps:
+        wdiff_options.append('-n')
+    
+    return wdiff_options
+
+def main():
+    """Main entry point."""
+    parser = argparse.ArgumentParser(
+        description='Generate HTML diff output from wdiff with colored changes',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  %(prog)s file1.txt file2.txt -o output.html
+  %(prog)s -r dir1 dir2 -o output_dir
+  %(prog)s -i -s file1.txt file2.txt -o output.html
+        """
+    )
+    
+    parser.add_argument('old', help='Old file or directory')
+    parser.add_argument('new', help='New file or directory')
+    parser.add_argument('-o', '--output', dest='output', 
+                       help='Output file (required for -r mode)')
+    parser.add_argument('-r', '--recursive', action='store_true',
+                       help='Recursively compare directories')
+    parser.add_argument('-N', '--treat-absent-as-empty', action='store_true',
+                       help='Treat absent files as empty')
+    parser.add_argument('-s', '--report-identical-files', action='store_true',
+                       help='Report when files are identical')
+    parser.add_argument('-f', '--force', action='store_true',
+                       help='Force overwrite of existing output files')
+    
+    # wdiff options to pass through
+    parser.add_argument('-1', '--no-deleted', action='store_true',
+                       help='Inhibit output of deleted words')
+    parser.add_argument('-2', '--no-inserted', action='store_true',
+                       help='Inhibit output of inserted words')
+    parser.add_argument('-3', '--no-common', action='store_true',
+                       help='Inhibit output of common words')
+    parser.add_argument('-i', '--ignore-case', action='store_true',
+                       help='Ignore case differences')
+    parser.add_argument('-n', '--avoid-wraps', action='store_true',
+                       help='Avoid wrapping words')
+    
+    args = parser.parse_args()
+    
+    # Check if wdiff is installed
+    if not check_wdiff_installed():
+        print("Error: wdiff is not installed", file=sys.stderr)
+        print("Install it with: sudo apt-get install wdiff (Debian/Ubuntu)", 
+              file=sys.stderr)
+        print("              or: brew install wdiff (macOS)", file=sys.stderr)
+        sys.exit(1)
+    
+    # Validate wdiff options
+    wdiff_options = validate_wdiff_options(args)
+    
+    # Process files or directories
+    if args.recursive:
+        process_recursive(args.old, args.new, args.output, wdiff_options, args)
+    else:
+        # Single file mode
+        if not os.path.isfile(args.old):
+            print(f"Error: File '{args.old}' not found", file=sys.stderr)
+            sys.exit(1)
+        
+        if not os.path.isfile(args.new):
+            print(f"Error: File '{args.new}' not found", file=sys.stderr)
+            sys.exit(1)
+        
+        process_file_pair(args.old, args.new, args.output, wdiff_options, args)
+
+if __name__ == '__main__':
+    main()
