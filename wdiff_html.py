@@ -304,14 +304,16 @@ def validate_wdiff_options(args):
     
     return wdiff_options
 
-def extract_git(commit):
+def extract_git(repo, commit):
     """Extract the given commit/tree-ish into a temporary directory."""
-    repo = git.Repo('.', search_parent_directories=True)
-    try:
-        commit_obj = repo.commit(commit)
-    except Exception as exc:
-        raise ValueError(f"Invalid git reference '{commit}': {exc}") from exc
-    
+    if commit is None:
+        raise ValueError("Commit reference is required for extraction")
+    if not hasattr(commit, 'tree'):
+        commit = repo.commit(commit)
+        commit_obj = commit
+    else:
+        commit_obj = commit
+
     tmpdir = tempfile.mkdtemp(prefix='wdiff_git_')
     
     try:
@@ -357,7 +359,8 @@ Examples:
         """
     )
     
-    parser.add_argument('old', help='Old file or directory or commit')
+    parser.add_argument('old', nargs='?', default=None,
+                       help='Old file or directory or commit (defaults to new^ in --git mode)')
     parser.add_argument('new', help='New file or directory or commit')
     parser.add_argument('-o', '--output', dest='output', 
                        help='Output file (required for -r mode)')
@@ -407,19 +410,43 @@ Examples:
                   "        or with: `pip3 install GitPython`\n"
                   , file=sys.stderr)
             return False
-        commit_old = args.old
-        commit_new = args.new
-        tmp_old = extract_git(commit_old)
-        tmp_new = extract_git(commit_new)
+        repo = git.Repo('.', search_parent_directories=True)
+        try:
+            commit_new = repo.commit(args.new)
+        except Exception as exc:
+            print(f"Error: Invalid git reference for new commit '{args.new}': {exc}", file=sys.stderr)
+            return False
+        
+        if args.old is None:
+            if not commit_new.parents:
+                print(f"Error: Commit '{args.new}' has no parent to diff against", file=sys.stderr)
+                return False
+            commit_old = commit_new.parents[0]
+        else:
+            try:
+                commit_old = repo.commit(args.old)
+            except Exception as exc:
+                print(f"Error: Invalid git reference for old commit '{args.old}': {exc}", file=sys.stderr)
+                return False
+        
+        
+        tmp_old = extract_git(repo, commit_old)
+        tmp_new = extract_git(repo, commit_new)
         try:
             process_recursive(tmp_old, tmp_new, args.output, wdiff_options, args)
         finally:
             shutil.rmtree(tmp_old, ignore_errors=True)
             shutil.rmtree(tmp_new, ignore_errors=True)
     elif args.recursive:
+        if args.old is None:
+            print("Error: Old directory path must be provided for recursive comparison", file=sys.stderr)
+            return False
         process_recursive(args.old, args.new, args.output, wdiff_options, args)
     else:
         # Single file mode
+        if args.old is None:
+            print("Error: Old file path must be provided", file=sys.stderr)
+            return False
         if not os.path.isfile(args.old):
             print(f"Error: File '{args.old}' not found", file=sys.stderr)
             return False
