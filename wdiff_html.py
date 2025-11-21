@@ -18,6 +18,7 @@ import shutil
 import filecmp
 from pathlib import Path
 import html
+import re
 try:
     import git #GitPython
 except ImportError:
@@ -47,11 +48,42 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             white-space: pre-wrap;
             word-wrap: break-word;
         }}
+        .hidden-block {{
+            display: none;
+        }}
+        .toggle-btn {{
+            margin: 0 4px;
+            padding: 2px 6px;
+            border: 1px solid #666;
+            background: #eee;
+            cursor: pointer;
+        }}
+        .controls {{
+            margin: 10px 0;
+        }}
     </style>
+    <script>
+    function toggleHidden(id) {{
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'inline' : 'none';
+    }}
+    function toggleSingle(btn) {{
+        var id = btn.getAttribute('data-target');
+        toggleHidden(id);
+    }}
+    function showAll() {{
+        document.querySelectorAll('.hidden-block').forEach(function(el) {{ el.style.display = 'inline'; }});
+    }}
+    function hideAll() {{
+        document.querySelectorAll('.hidden-block').forEach(function(el) {{ el.style.display = 'none'; }});
+    }}
+    </script>
 </head>
 <body>
    <h1>Word Diff</h1>
 {metadata_section}
+{controls_section}
 Difference between
     <pre>
 {old_file}
@@ -119,6 +151,59 @@ def files_are_identical(file1, file2):
         return filecmp.cmp(file1, file2, shallow=False)
     except OSError:
         return False
+
+
+def _collapse_segment(segment, ctx_words, hidden_id):
+    """Collapse middle of an unchanged segment leaving context words visible."""
+    # Identify word spans (non-whitespace sequences)
+    words = list(re.finditer(r'\S+', segment))
+    total_words = len(words)
+    if total_words <= 2 * ctx_words or total_words == 0:
+        return segment, hidden_id
+    # Determine cut points
+    prefix_end = words[min(ctx_words, total_words) - 1].end()
+    suffix_start = words[max(total_words - ctx_words, 0)].start()
+    prefix = segment[:prefix_end]
+    middle = segment[prefix_end:suffix_start]
+    suffix = segment[suffix_start:]
+    hid = f"hidden-{hidden_id}"
+    hidden_id += 1
+    collapsed = (
+        f"{prefix}<button class=\"toggle-btn\" data-target=\"{hid}\" onclick=\"toggleSingle(this)\">[…]</button>"
+        f"<span id=\"{hid}\" class=\"hidden-block\">{middle}</span>{suffix}"
+    )
+    return collapsed, hidden_id
+
+
+def collapse_unchanged_regions(diff_content, ctx_words):
+    """Collapse long unchanged regions, keeping context around changes."""
+    # Split diff content into unchanged and changed spans
+    parts = re.split(r'(</?span[^>]*>)', diff_content)
+    rebuilt = []
+    hidden_id = 0
+    in_span = False
+    buffer = ''
+    for part in parts:
+        if part.startswith('<span'):
+            # flush buffer of unchanged text before entering a span
+            if buffer:
+                collapsed, hidden_id = _collapse_segment(buffer, ctx_words, hidden_id)
+                rebuilt.append(collapsed)
+                buffer = ''
+            rebuilt.append(part)
+            in_span = True
+        elif part.startswith('</span'):
+            rebuilt.append(part)
+            in_span = False
+        else:
+            if in_span:
+                rebuilt.append(part)
+            else:
+                buffer += part
+    if buffer:
+        collapsed, hidden_id = _collapse_segment(buffer, ctx_words, hidden_id)
+        rebuilt.append(collapsed)
+    return ''.join(rebuilt)
 
 def run_wdiff(old_file, new_file, wdiff_options):
     """Run wdiff with HTML markup options."""
@@ -208,6 +293,8 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
         
         # Run wdiff on escaped temporary files
         diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options)
+        if diff_content and getattr(args, 'hide_equal', False):
+            diff_content = collapse_unchanged_regions(diff_content, args.context)
         
         if diff_content is None:
             return False
@@ -219,6 +306,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
             return False
         
         metadata_section = getattr(args, 'diff_metadata', '')
+        controls_section = getattr(args, 'controls_section', '')
         if metadata_section:
             metadata_section = f'   <p class="commit-meta">{html.escape(metadata_section)}</p>\n'
         
@@ -227,7 +315,8 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
             diff_content=diff_content,
             old_file=html.escape(old_file),
             new_file=html.escape(new_file),
-            metadata_section=metadata_section
+            metadata_section=metadata_section,
+            controls_section=controls_section
         )
         
         # Write output
@@ -409,8 +498,26 @@ Examples:
                        help='Ignore case differences')
     parser.add_argument('-n', '--avoid-wraps', action='store_true',
                        help='Avoid wrapping words')
+    parser.add_argument('--report-binary-files', action='store_true',
+                       help='Report binary file differences (otherwise they are skipped)')
+    parser.add_argument('--hide', dest='hide_equal', action='store_true',
+                       help='Nasconde le parti identiche sostituendole con un toggle')
+    parser.add_argument('-C', '--context', nargs='?', type=int, const=10, default=10,
+                       help='Numero di parole di contesto attorno alle differenze (default: 10)')
     
     args = parser.parse_args(argv)
+    if args.context is None or args.context < 0:
+        args.context = 10
+    
+    if args.hide_equal:
+        args.controls_section = (
+            '   <div class="controls">'
+            '<button class="toggle-btn" onclick="hideAll()">Nascondi tutto</button>'
+            '<button class="toggle-btn" onclick="showAll()">Mostra tutto</button>'
+            '</div>\n'
+        )
+    else:
+        args.controls_section = ''
     
     
     # Check if wdiff is installed
