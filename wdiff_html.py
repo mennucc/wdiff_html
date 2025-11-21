@@ -17,6 +17,10 @@ import tempfile
 import shutil
 from pathlib import Path
 import html
+try:
+    import git #GitPython
+except ImportError:
+    git = None
 
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
@@ -300,6 +304,46 @@ def validate_wdiff_options(args):
     
     return wdiff_options
 
+def extract_git(commit):
+    """Extract the given commit/tree-ish into a temporary directory."""
+    repo = git.Repo('.', search_parent_directories=True)
+    try:
+        commit_obj = repo.commit(commit)
+    except Exception as exc:
+        raise ValueError(f"Invalid git reference '{commit}': {exc}") from exc
+    
+    tmpdir = tempfile.mkdtemp(prefix='wdiff_git_')
+    
+    try:
+        for entry in commit_obj.tree.traverse():
+            rel_path = entry.path
+            target_path = os.path.join(tmpdir, rel_path)
+            
+            if entry.type == 'tree':
+                os.makedirs(target_path, exist_ok=True)
+                continue
+            
+            if entry.type != 'blob':
+                # Skip entries we don't know how to materialize (e.g. submodules)
+                continue
+            
+            parent_dir = os.path.dirname(target_path)
+            if parent_dir:
+                os.makedirs(parent_dir, exist_ok=True)
+            data = entry.data_stream.read()
+            
+            if entry.mode == 0o120000:
+                # Preserve symlinks when possible
+                os.symlink(data.decode('utf-8'), target_path)
+            else:
+                with open(target_path, 'wb') as fh:
+                    fh.write(data)
+    except Exception:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise
+    
+    return tmpdir
+
 def main(argv):
     """Main entry point."""
     parser = argparse.ArgumentParser(
@@ -313,10 +357,12 @@ Examples:
         """
     )
     
-    parser.add_argument('old', help='Old file or directory')
-    parser.add_argument('new', help='New file or directory')
+    parser.add_argument('old', help='Old file or directory or commit')
+    parser.add_argument('new', help='New file or directory or commit')
     parser.add_argument('-o', '--output', dest='output', 
                        help='Output file (required for -r mode)')
+    parser.add_argument('--git',  action='store_true',
+                       help='Compare git commits')
     parser.add_argument('-r', '--recursive', action='store_true',
                        help='Recursively compare directories')
     parser.add_argument('-N', '--treat-absent-as-empty', action='store_true',
@@ -340,6 +386,7 @@ Examples:
     
     args = parser.parse_args(argv)
     
+    
     # Check if wdiff is installed
     if not check_wdiff_installed():
         print("Error: wdiff is not installed", file=sys.stderr)
@@ -352,7 +399,24 @@ Examples:
     wdiff_options = validate_wdiff_options(args)
     
     # Process files or directories
-    if args.recursive:
+
+    if args.git:
+        if git is None:
+            print("Error: `python-git` is not installed\n"
+                  "Install it with: sudo apt-get install python-git (Debian/Ubuntu)\n"
+                  "        or with: `pip3 install GitPython`\n"
+                  , file=sys.stderr)
+            return False
+        commit_old = args.old
+        commit_new = args.new
+        tmp_old = extract_git(commit_old)
+        tmp_new = extract_git(commit_new)
+        try:
+            process_recursive(tmp_old, tmp_new, args.output, wdiff_options, args)
+        finally:
+            shutil.rmtree(tmp_old, ignore_errors=True)
+            shutil.rmtree(tmp_new, ignore_errors=True)
+    elif args.recursive:
         process_recursive(args.old, args.new, args.output, wdiff_options, args)
     else:
         # Single file mode
