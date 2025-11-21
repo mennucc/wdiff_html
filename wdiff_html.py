@@ -235,7 +235,7 @@ def run_wdiff(old_file, new_file, wdiff_options):
         print("Error: wdiff command not found", file=sys.stderr)
         sys.exit(1)
 
-def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
+def process_file_pair(old_file, new_file, output_file, wdiff_options, args, display_old=None, display_new=None):
     """Process a single pair of files and generate HTML diff."""
     
     old_exists = os.path.exists(old_file)
@@ -313,8 +313,8 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args):
         # Generate HTML output
         html_output = HTML_TEMPLATE.format(
             diff_content=diff_content,
-            old_file=html.escape(old_file),
-            new_file=html.escape(new_file),
+            old_file=html.escape(display_old or old_file),
+            new_file=html.escape(display_new or new_file),
             metadata_section=metadata_section,
             controls_section=controls_section
         )
@@ -388,7 +388,14 @@ def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
         output_file = os.path.join(output_dir, rel_path + '.html')
         
         try:
-            if process_file_pair(old_file, new_file, output_file, wdiff_options, args):
+            display_old = old_file
+            display_new = new_file
+            if getattr(args, 'git_display_prefix_old', None):
+                display_old = f"{args.git_display_prefix_old} {rel_path}"
+            if getattr(args, 'git_display_prefix_new', None):
+                display_new = f"{args.git_display_prefix_new} {rel_path}"
+            
+            if process_file_pair(old_file, new_file, output_file, wdiff_options, args, display_old, display_new):
                 files_processed += 1
                 print(f"Generated: {output_file}")
         except Exception as e:
@@ -563,8 +570,11 @@ Examples:
         email = commit_new.author.email if commit_new.author else ""
         date_str = commit_new.committed_datetime.isoformat()
         sha_short = commit_new.hexsha[:8]
+        sha_old_short = commit_old.hexsha[:8]
         author_part = author if not email else f"{author} <{email}>"
         args.diff_metadata = f"Commit {sha_short} by {author_part} on {date_str}"
+        args.git_display_prefix_old = f"commit {sha_old_short} file"
+        args.git_display_prefix_new = f"commit {sha_short} file"
         
         tmp_old = extract_git(repo, commit_old)
         tmp_new = extract_git(repo, commit_new)
