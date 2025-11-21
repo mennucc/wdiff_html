@@ -300,7 +300,7 @@ def validate_wdiff_options(args):
     
     return wdiff_options
 
-def main():
+def main(argv):
     """Main entry point."""
     parser = argparse.ArgumentParser(
         description='Generate HTML diff output from wdiff with colored changes',
@@ -338,7 +338,7 @@ Examples:
     parser.add_argument('-n', '--avoid-wraps', action='store_true',
                        help='Avoid wrapping words')
     
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     
     # Check if wdiff is installed
     if not check_wdiff_installed():
@@ -346,7 +346,7 @@ Examples:
         print("Install it with: sudo apt-get install wdiff (Debian/Ubuntu)", 
               file=sys.stderr)
         print("              or: brew install wdiff (macOS)", file=sys.stderr)
-        sys.exit(1)
+        return False
     
     # Validate wdiff options
     wdiff_options = validate_wdiff_options(args)
@@ -358,13 +358,15 @@ Examples:
         # Single file mode
         if not os.path.isfile(args.old):
             print(f"Error: File '{args.old}' not found", file=sys.stderr)
-            sys.exit(1)
+            return False
         
         if not os.path.isfile(args.new):
             print(f"Error: File '{args.new}' not found", file=sys.stderr)
-            sys.exit(1)
+            return False
         
         process_file_pair(args.old, args.new, args.output, wdiff_options, args)
+    return False
 
 if __name__ == '__main__':
-    main()
+    r = main(sys.argv[1:])
+    sys.exit(0 if r else 1)
