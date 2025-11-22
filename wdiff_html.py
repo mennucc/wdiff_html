@@ -423,7 +423,7 @@ def validate_wdiff_options(args):
     
     return wdiff_options
 
-def extract_git(repo, commit):
+def extract_git(repo, commit, in_path=None):
     """Extract the given commit/tree-ish into a temporary directory."""
     if commit is None:
         raise ValueError("Commit reference is required for extraction")
@@ -439,6 +439,10 @@ def extract_git(repo, commit):
         for entry in commit_obj.tree.traverse():
             rel_path = entry.path
             target_path = os.path.join(tmpdir, rel_path)
+            
+            if in_path is not None:
+                if not rel_path.startswith(in_path):
+                    continue
             
             if entry.type == 'tree':
                 os.makedirs(target_path, exist_ok=True)
