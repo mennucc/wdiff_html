@@ -24,12 +24,15 @@ try:
 except ImportError:
     git = None
 
-HTML_TEMPLATE = """<!DOCTYPE html>
+HTML_TEMPLATE_HEAD = """<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Word Diff</title>
+"""
+
+HTML_TEMPLATE_CSS = """
     <style>
         body {{
             font-family: monospace;
@@ -62,6 +65,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             margin: 10px 0;
         }}
     </style>
+"""
+HTML_TEMPLATE_JS = """
     <script>
     function toggleHidden(id) {{
         var el = document.getElementById(id);
@@ -79,8 +84,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         document.querySelectorAll('.hidden-block').forEach(function(el) {{ el.style.display = 'none'; }});
     }}
     </script>
-</head>
-<body>
+"""
+HTML_TEMPLATE_BODY = """
    <h1>Word Diff</h1>
 {metadata_section}
 {controls_section}
@@ -97,9 +102,10 @@ and
     <pre>
 {diff_content}
     </pre>
-</body>
-</html>
 """
+
+HTML_TEMPLATE = HTML_TEMPLATE_HEAD + HTML_TEMPLATE_CSS + HTML_TEMPLATE_JS + "</head><body>" + HTML_TEMPLATE_BODY + "</body></html>"
+
 
 def check_wdiff_installed():
     """Check if wdiff is installed and available."""
