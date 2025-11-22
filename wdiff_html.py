@@ -238,6 +238,9 @@ def run_wdiff(old_file, new_file, wdiff_options):
 def process_file_pair(old_file, new_file, output_file, wdiff_options, args, display_old=None, display_new=None):
     """Process a single pair of files and generate HTML diff."""
     
+    report_identical_files = getattr(args, 'report_identical_files', False)
+    treat_absent_as_empty = getattr(args, 'treat_absent_as_empty', False)
+    
     old_exists = os.path.exists(old_file)
     new_exists = os.path.exists(new_file)
     
@@ -251,14 +254,14 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args, disp
     if is_old_binary or is_new_binary:
         if old_exists and new_exists:
             if files_are_identical(old_file, new_file):
-                if args.report_identical_files:
+                if report_identical_files:
                     print(f"Files {old_file} and {new_file} are identical")
                 return False
             print(f"Binary files {old_file} and {new_file} differ")
             return False
         else:
             present_file = new_file if new_exists else old_file
-            if not args.treat_absent_as_empty:
+            if not treat_absent_as_empty:
                 print(f"Only in {os.path.dirname(present_file)}: {os.path.basename(present_file)}")
                 return False
     
@@ -272,7 +275,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args, disp
     try:
         if not old_exists:
             # Handle missing old file
-            if not args.treat_absent_as_empty:
+            if not treat_absent_as_empty:
                 print(f"Only in {os.path.dirname(new_file)}: {os.path.basename(new_file)}")
                 return False
             open(tmp_old_path, 'w').close()
@@ -282,7 +285,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args, disp
                 return False
         
         if not new_exists:
-            if not args.treat_absent_as_empty:
+            if not treat_absent_as_empty:
                 print(f"Only in {os.path.dirname(old_file)}: {os.path.basename(old_file)}")
                 return False
             open(tmp_new_path, 'w').close()
@@ -301,7 +304,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args, disp
         
         # Handle identical files
         if files_identical:
-            if args.report_identical_files:
+            if report_identical_files:
                 print(f"Files {old_file} and {new_file} are identical")
             return False
         
