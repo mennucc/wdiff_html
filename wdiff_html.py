@@ -19,6 +19,10 @@ import filecmp
 from pathlib import Path
 import html
 import re
+
+import logging, logging.handlers
+logger = logging.getLogger(__name__)
+
 try:
     import git #GitPython
 except ImportError:
@@ -34,55 +38,55 @@ HTML_TEMPLATE_HEAD = """<!DOCTYPE html>
 
 HTML_TEMPLATE_CSS = """
     <style>
-        body {{
+        body {
             font-family: monospace;
             margin: 20px;
             line-height: 1.6;
-        }}
-        .deleted {{
+        }
+        .deleted {
             background-color: #ffdddd;
             color: #aa0000;
-        }}
-        .added {{
+        }
+        .added {
             background-color: #ddffdd;
             color: #00aa00;
-        }}
-        pre {{
+        }
+        pre {
             white-space: pre-wrap;
             word-wrap: break-word;
-        }}
-        .hidden-block {{
+        }
+        .hidden-block {
             display: none;
-        }}
-        .toggle-btn {{
+        }
+        .toggle-btn {
             margin: 0 4px;
             padding: 2px 6px;
             border: 1px solid #666;
             background: #eee;
             cursor: pointer;
-        }}
-        .controls {{
+        }
+        .controls {
             margin: 10px 0;
-        }}
+        }
     </style>
 """
 HTML_TEMPLATE_JS = """
     <script>
-    function toggleHidden(id) {{
+    function toggleHidden(id) {
         var el = document.getElementById(id);
         if (!el) return;
         el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'inline' : 'none';
-    }}
-    function toggleSingle(btn) {{
+    }
+    function toggleSingle(btn) {
         var id = btn.getAttribute('data-target');
         toggleHidden(id);
-    }}
-    function showAll() {{
-        document.querySelectorAll('.hidden-block').forEach(function(el) {{ el.style.display = 'inline'; }});
-    }}
-    function hideAll() {{
-        document.querySelectorAll('.hidden-block').forEach(function(el) {{ el.style.display = 'none'; }});
-    }}
+    }
+    function showAll() {
+        document.querySelectorAll('.hidden-block').forEach(function(el) { el.style.display = 'inline'; });
+    }
+    function hideAll() {
+        document.querySelectorAll('.hidden-block').forEach(function(el) { el.style.display = 'none'; });
+    }
     </script>
 """
 HTML_TEMPLATE_BODY = """
@@ -105,7 +109,6 @@ and
     </pre>
 """
 
-HTML_TEMPLATE = HTML_TEMPLATE_HEAD + HTML_TEMPLATE_CSS + HTML_TEMPLATE_JS + "</head><body>" + HTML_TEMPLATE_BODY + "</body></html>"
 
 
 def check_wdiff_installed():
@@ -242,19 +245,19 @@ def run_wdiff(old_file, new_file, wdiff_options):
         print("Error: wdiff command not found", file=sys.stderr)
         sys.exit(1)
 
-def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
-                      display_old=None, display_new=None, html_template=HTML_TEMPLATE):
+
+def process_file_pair_body(old_file, new_file, wdiff_options, args,
+                      display_old=None, display_new=None, html_template=HTML_TEMPLATE_BODY):
     """Process a single pair of files and generate HTML diff."""
-    
+
     report_identical_files = getattr(args, 'report_identical_files', False)
     treat_absent_as_empty = getattr(args, 'treat_absent_as_empty', False)
-    
+
     old_exists = os.path.exists(old_file)
     new_exists = os.path.exists(new_file)
-    
+
     if not old_exists and not new_exists:
-        print(f"Error: Neither {old_file} nor {new_file} exists", file=sys.stderr)
-        return False
+        return 'error', (f"Error: Neither {old_file} nor {new_file} exists")
     
     is_old_binary = old_exists and is_binary_file(old_file)
     is_new_binary = new_exists and is_binary_file(new_file)
@@ -262,16 +265,13 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
     if is_old_binary or is_new_binary:
         if old_exists and new_exists:
             if files_are_identical(old_file, new_file):
-                if report_identical_files:
-                    print(f"Files {old_file} and {new_file} are identical")
-                return False
-            print(f"Binary files {old_file} and {new_file} differ")
-            return False
+                return 'identical', (f"Files {old_file} and {new_file} are identical")
+            else:
+                return 'differ', (f"Binary files {old_file} and {new_file} differ")
         else:
             present_file = new_file if new_exists else old_file
             if not treat_absent_as_empty:
-                print(f"Only in {os.path.dirname(present_file)}: {os.path.basename(present_file)}")
-                return False
+                return 'absent', (f"Only in {os.path.dirname(present_file)}: {os.path.basename(present_file)}")
     
     # Create temporary files for HTML-escaped content
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as tmp_old, \
@@ -284,23 +284,19 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
         if not old_exists:
             # Handle missing old file
             if not treat_absent_as_empty:
-                print(f"Only in {os.path.dirname(new_file)}: {os.path.basename(new_file)}")
-                return False
+                return 'absent', (f"Only in {os.path.dirname(new_file)}: {os.path.basename(new_file)}")
             open(tmp_old_path, 'w').close()
         else:
             if not escape_html_in_file(old_file, tmp_old_path):
-                print(f"Error: Could not process {old_file} (binary or encoding issue)", file=sys.stderr)
-                return False
+                return 'error', (f"Error: Could not process {old_file} (binary or encoding issue)")
         
         if not new_exists:
             if not treat_absent_as_empty:
-                print(f"Only in {os.path.dirname(old_file)}: {os.path.basename(old_file)}")
-                return False
+                return 'absent', (f"Only in {os.path.dirname(old_file)}: {os.path.basename(old_file)}")
             open(tmp_new_path, 'w').close()
         else:
             if not escape_html_in_file(new_file, tmp_new_path):
-                print(f"Error: Could not process {new_file} (binary or encoding issue)", file=sys.stderr)
-                return False
+                return 'error', (f"Error: Could not process {new_file} (binary or encoding issue)")
         
         # Run wdiff on escaped temporary files
         diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options)
@@ -312,9 +308,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
         
         # Handle identical files
         if files_identical:
-            if report_identical_files:
-                print(f"Files {old_file} and {new_file} are identical")
-            return False
+            return 'identical', (f"Files {old_file} and {new_file} are identical")
         
         metadata_section = getattr(args, 'diff_metadata', '')
         controls_section = getattr(args, 'controls_section', '')
@@ -329,23 +323,10 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
             metadata_section=metadata_section,
             controls_section=controls_section
         )
-        
-        # Write output
-        if isinstance(output_file, (str, Path)):
-            # Check if file exists and -f is not given
-            if os.path.exists(output_file) and not args.force:
-                print(f"Error: Output file {output_file} already exists. Use -f to overwrite.", file=sys.stderr)
-                return False
-            os.makedirs(os.path.dirname(output_file) or '.', exist_ok=True)
-            with open(output_file, 'w', encoding='utf-8') as f:
-                f.write(html_output)
-        elif hasattr(output_file, 'write'):
-            output_file.write(html_output)
-        else:
-            print(html_output)
-        
-        return True
-        
+        return 'diff', html_output
+    except Exception as E:
+        logger.error(E)
+        return 'error', str(E)
     finally:
         # Clean up temporary files
         try:
@@ -353,6 +334,50 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
             os.unlink(tmp_new_path)
         except:
             pass
+
+def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
+                      display_old=None, display_new=None):
+
+    status, html_output = process_file_pair_body(old_file, new_file, wdiff_options, args,
+                           display_old, display_new, html_template=HTML_TEMPLATE_BODY)
+
+    report_identical_files = getattr(args, 'report_identical_files', False)
+
+    if not html_output:
+        return False
+
+    if status == 'error':
+        print(html_output, file=sys.stderr)
+        return False
+
+    if status == 'identical':
+        if report_identical_files:
+            print(html_output)
+        return False
+
+    if status in ('differ', 'absent'):
+        print(html_output)
+        return False
+
+    html_page = HTML_TEMPLATE_HEAD + HTML_TEMPLATE_CSS + HTML_TEMPLATE_JS + "</head><body>" + html_output + "</body></html>"
+
+    # Write output
+    if isinstance(output_file, (str, Path)):
+        # Check if file exists and -f is not given
+        if os.path.exists(output_file) and not args.force:
+            print(f"Error: Output file {output_file} already exists. Use -f to overwrite.", file=sys.stderr)
+            return False
+        os.makedirs(os.path.dirname(output_file) or '.', exist_ok=True)
+        with open(output_file, 'w', encoding='utf-8') as f:
+            f.write(html_page)
+    elif hasattr(output_file, 'write'):
+        output_file.write(html_page)
+    else: # is this a good idea?
+        print(html_page)
+    
+    return True
+
+
 
 def collect_files_recursive(directory):
     """Recursively collect all files in a directory with their relative paths."""
