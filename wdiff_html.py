@@ -320,7 +320,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args, disp
         )
         
         # Write output
-        if output_file:
+        if isinstance(output_file, (str, Path)):
             # Check if file exists and -f is not given
             if os.path.exists(output_file) and not args.force:
                 print(f"Error: Output file {output_file} already exists. Use -f to overwrite.", file=sys.stderr)
@@ -328,6 +328,8 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args, disp
             os.makedirs(os.path.dirname(output_file) or '.', exist_ok=True)
             with open(output_file, 'w', encoding='utf-8') as f:
                 f.write(html_output)
+        elif hasattr(output_file, 'write'):
+            output_file.write(html_output)
         else:
             print(html_output)
         
