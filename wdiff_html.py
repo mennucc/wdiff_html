@@ -235,7 +235,8 @@ def run_wdiff(old_file, new_file, wdiff_options):
         print("Error: wdiff command not found", file=sys.stderr)
         sys.exit(1)
 
-def process_file_pair(old_file, new_file, output_file, wdiff_options, args, display_old=None, display_new=None):
+def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
+                      display_old=None, display_new=None, html_template=HTML_TEMPLATE):
     """Process a single pair of files and generate HTML diff."""
     
     report_identical_files = getattr(args, 'report_identical_files', False)
@@ -314,7 +315,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args, disp
             metadata_section = f'   <p class="commit-meta">{html.escape(metadata_section)}</p>\n'
         
         # Generate HTML output
-        html_output = HTML_TEMPLATE.format(
+        html_output = html_template.format(
             diff_content=diff_content,
             old_file=html.escape(display_old or old_file),
             new_file=html.escape(display_new or new_file),
