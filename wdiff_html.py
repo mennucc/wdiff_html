@@ -88,7 +88,7 @@ HTML_TEMPLATE_JS = """
 HTML_TEMPLATE_BODY = """
    <h1>Word Diff</h1>
 {metadata_section}
-{controls_section}
+
 Difference between
     <pre>
 {old_file}
@@ -99,7 +99,8 @@ and
     </pre>
 
    <h2>Word Diff Results</h2>
-    <pre>
+{controls_section}
+<pre>
 {diff_content}
     </pre>
 """
