@@ -644,7 +644,7 @@ Examples:
             return False
         
         process_file_pair(args.old, args.new, args.output, wdiff_options, args)
-    return False
+    return True
 
 if __name__ == '__main__':
     r = main(sys.argv[1:])

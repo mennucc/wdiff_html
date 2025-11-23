@@ -101,8 +101,7 @@ class TestMockWdiffHtml(unittest.TestCase):
                 "5",
             ]
         )
-        # main returns False on success; ensure call sequence and file written
-        self.assertFalse(ret)
+        self.assertTrue(ret)
         mock_run_wdiff.assert_called_once()
         self.assertTrue(self.output_file.exists())
 
