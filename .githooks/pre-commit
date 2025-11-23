@@ -1,0 +1,16 @@
+#!/bin/bash
+
+set -e
+
+if git diff --cached | egrep -2 '^(old.mode|new.mode)' ; then
+ echo 'Please do not change mode of files'
+ exit 1
+fi
+
+if scripts/test_git_commit --quiet STAGE ; then
+    echo TEST SUCCESS, committing...
+    exit 0
+else
+    echo TEST FAILED, commit aborted
+    exit 1
+fi

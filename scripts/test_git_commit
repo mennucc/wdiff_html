@@ -1,0 +1,117 @@
+#!/bin/bash
+
+set -e
+
+# used by bisect_test
+
+if test "$1" = "--help" ; then
+    echo Usage : $0 [--quiet] COMMIT
+    echo
+    echo if COMMIT == STAGE then use HEAD + staged changes
+    exit 0
+fi
+
+if test ! -d ".git" ; then
+ echo Must be run from the base directory of the GIT repository
+ exit
+fi
+
+QUIET="false"
+if test "$1" = "--quiet" ; then
+    QUIET=true
+    shift
+fi
+
+
+if test "$1" = "" ; then
+ echo "Provide a commit to test, see --help"
+ exit 3
+fi
+
+COMMIT="$1"
+if test "$COMMIT" = "STAGE" ; then
+   COMMIT="HEAD"
+fi
+
+exec < /dev/null
+
+#######################
+
+origdir=$(realpath . )
+
+mytmpdir=$(mktemp -d)
+
+# Verify mytmpdir was created successfully
+if test -z "$mytmpdir" || test ! -d "$mytmpdir" ; then
+    echo "ERROR: Failed to create temporary directory" >&2
+    exit 1
+fi
+
+# Cleanup function with safety checks
+cleanup() {
+    # Safety checks before deletion
+    if test -z "$mytmpdir" ; then
+        return
+    fi
+    if ! test -d "$mytmpdir" ; then
+	echo "Disappeared $mytmpdir"
+	return
+    fi
+
+    # Check if it's in /tmp using case pattern matching (POSIX-compliant)
+    case "$mytmpdir" in
+        /tmp/*)
+            if test -d "$mytmpdir" ; then
+                rm -rf "$mytmpdir"
+		echo "Cleanup, deleted: $mytmpdir" >&2
+            fi
+            ;;
+        *)
+            echo "WARNING: temp dir is not in /tmp, refusing to delete: $mytmpdir" >&2
+            ;;
+    esac
+}
+
+# Set up trap to cleanup on exit or error
+trap cleanup ERR HUP INT QUIT TERM
+
+if test "$QUIET" = true ; then
+    # Save original stdout and stderr
+    exec 3>&1 4>&2
+    logfile=$(mktemp --suffix .log)
+    echo "Processing $0 $* , output in $logfile"
+    exec > "$logfile" 2>&1
+fi
+
+git archive "$COMMIT" | ( cd "$mytmpdir" ; tar -x -f - )
+
+if test "$1" = "STAGE" ; then
+    git diff --cached |\
+	( cd "$mytmpdir" ; patch -p1 ||\
+	      echo '==== some problems patching maybe symlinks ?' )
+fi
+
+pushd "$mytmpdir"
+
+echo ===========************************************ first flake run
+
+flake8 --select=E9,F63,F7,F82 --exclude 'venv*'  *.py unittests/*.py 
+
+
+echo ===========************************************ unittests
+
+## unfortunately
+# pytest  unittests
+## does not capture logs
+
+for thistest in unittests/*.py ; do
+  python3 "$thistest"
+done
+
+
+if test "$QUIET" = true ; then
+    echo " .... success" >&3
+fi
+
+# Cleanup is handled by the trap function
+cleanup
