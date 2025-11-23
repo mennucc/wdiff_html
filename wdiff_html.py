@@ -213,7 +213,8 @@ def collapse_unchanged_regions(diff_content, ctx_words):
     if buffer:
         collapsed, hidden_id = _collapse_segment(buffer, ctx_words, hidden_id)
         rebuilt.append(collapsed)
-    return ''.join(rebuilt)
+    collapsed_text = ''.join(rebuilt)
+    return collapsed_text, hidden_id > 0
 
 def run_wdiff(old_file, new_file, wdiff_options):
     """Run wdiff with HTML markup options."""
@@ -300,8 +301,20 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
         
         # Run wdiff on escaped temporary files
         diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options)
+
+        # possibly collapse identical stuff
+        controls_section = (
+            '  <div class="wdiff_controls">'
+            '<button class="wdiff_toggle-btn" onclick="hideAll()">Hide all</button>'
+            '<button class="wdiff_toggle-btn" onclick="showAll()">Show all</button>'
+            '</div>\n'
+        )
+        controls_section = getattr(args, 'controls_section', controls_section)
+        #
         if diff_content and getattr(args, 'hide_equal', False):
-            diff_content = collapse_unchanged_regions(diff_content, args.context)
+            diff_content, has_hidden = collapse_unchanged_regions(diff_content, args.context)
+            if not  has_hidden:
+                controls_section = ''
         
         if diff_content is None:
             return False
@@ -311,7 +324,7 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
             return 'identical', (f"Files {old_file} and {new_file} are identical")
         
         metadata_section = getattr(args, 'diff_metadata', '')
-        controls_section = getattr(args, 'controls_section', '')
+        
         if metadata_section:
             metadata_section = f'   <p class="commit-meta">{html.escape(metadata_section)}</p>\n'
         
@@ -558,17 +571,6 @@ Examples:
     args = parser.parse_args(argv)
     if args.context is None or args.context < 0:
         args.context = 10
-    
-    if args.hide_equal:
-        args.controls_section = (
-            '   <div class="wdiff_controls">'
-            '<button class="wdiff_toggle-btn" onclick="hideAll()">Nascondi tutto</button>'
-            '<button class="wdiff_toggle-btn" onclick="showAll()">Mostra tutto</button>'
-            '</div>\n'
-        )
-    else:
-        args.controls_section = ''
-    
     
     # Check if wdiff is installed
     if not check_wdiff_installed():
