@@ -268,7 +268,7 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
             if files_are_identical(old_file, new_file):
                 return 'identical', (f"Files {old_file} and {new_file} are identical")
             else:
-                return 'differ', (f"Binary files {old_file} and {new_file} differ")
+                return 'binaries_differ', (f"Binary files {old_file} and {new_file} differ")
         else:
             present_file = new_file if new_exists else old_file
             if not treat_absent_as_empty:
@@ -368,7 +368,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
             print(html_output)
         return False
 
-    if status in ('differ', 'absent'):
+    if status in ('binaries_differ', 'absent'):
         print(html_output)
         return False
 
