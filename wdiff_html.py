@@ -43,11 +43,11 @@ HTML_TEMPLATE_CSS = """
             margin: 20px;
             line-height: 1.6;
         }
-        .deleted {
+        .wdiff_deleted {
             background-color: #ffdddd;
             color: #aa0000;
         }
-        .added {
+        .wdiff_added {
             background-color: #ddffdd;
             color: #00aa00;
         }
@@ -55,17 +55,17 @@ HTML_TEMPLATE_CSS = """
             white-space: pre-wrap;
             word-wrap: break-word;
         }
-        .hidden-block {
+        .wdiff_hidden-block {
             display: none;
         }
-        .toggle-btn {
+        .wdiff_toggle-btn {
             margin: 0 4px;
             padding: 2px 6px;
             border: 1px solid #666;
             background: #eee;
             cursor: pointer;
         }
-        .controls {
+        .wdiff_controls {
             margin: 10px 0;
         }
     </style>
@@ -82,10 +82,10 @@ HTML_TEMPLATE_JS = """
         toggleHidden(id);
     }
     function showAll() {
-        document.querySelectorAll('.hidden-block').forEach(function(el) { el.style.display = 'inline'; });
+        document.querySelectorAll('.wdiff_hidden-block').forEach(function(el) { el.style.display = 'inline'; });
     }
     function hideAll() {
-        document.querySelectorAll('.hidden-block').forEach(function(el) { el.style.display = 'none'; });
+        document.querySelectorAll('.wdiff_hidden-block').forEach(function(el) { el.style.display = 'none'; });
     }
     </script>
 """
@@ -179,8 +179,8 @@ def _collapse_segment(segment, ctx_words, hidden_id):
     hid = f"hidden-{hidden_id}"
     hidden_id += 1
     collapsed = (
-        f"{prefix}<button class=\"toggle-btn\" data-target=\"{hid}\" onclick=\"toggleSingle(this)\">[…]</button>"
-        f"<span id=\"{hid}\" class=\"hidden-block\">{middle}</span>{suffix}"
+        f"{prefix}<button class=\"wdiff_toggle-btn\" data-target=\"{hid}\" onclick=\"toggleSingle(this)\">[…]</button>"
+        f"<span id=\"{hid}\" class=\"wdiff_hidden-block\">{middle}</span>{suffix}"
     )
     return collapsed, hidden_id
 
@@ -222,9 +222,9 @@ def run_wdiff(old_file, new_file, wdiff_options):
         cmd = ['wdiff']
         cmd.extend(wdiff_options)
         cmd.extend([
-            '-w', '<span class="deleted">',
+            '-w', '<span class="wdiff_deleted">',
             '-x', '</span>',
-            '-y', '<span class="added">',
+            '-y', '<span class="wdiff_added">',
             '-z', '</span>',
             old_file,
             new_file
@@ -560,9 +560,9 @@ Examples:
     
     if args.hide_equal:
         args.controls_section = (
-            '   <div class="controls">'
-            '<button class="toggle-btn" onclick="hideAll()">Nascondi tutto</button>'
-            '<button class="toggle-btn" onclick="showAll()">Mostra tutto</button>'
+            '   <div class="wdiff_controls">'
+            '<button class="wdiff_toggle-btn" onclick="hideAll()">Nascondi tutto</button>'
+            '<button class="wdiff_toggle-btn" onclick="showAll()">Mostra tutto</button>'
             '</div>\n'
         )
     else:
