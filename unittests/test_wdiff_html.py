@@ -190,5 +190,27 @@ class TestWdiffHtml(unittest.TestCase):
         self.assertTrue(ret)
 
 
+    def test_main_recursive_dirs(self):
+        output_dir = self.base / "lorem_out"
+        ret = wdiff_html.main(
+            [
+                str(Path(__file__).parent / "dir1"),
+                str(Path(__file__).parent / "dir2"),
+                "-r",
+                "-o",
+                str(output_dir),
+                "--hide",
+                "-C",
+                "5",
+            ]
+        )
+        self.assertTrue(ret)
+        generated = output_dir / "lorem.txt.html"
+        self.assertTrue(generated.exists())
+        content = generated.read_text(encoding="utf-8")
+        self.assertIn("wdiff_", content)
+
+
+
 if __name__ == "__main__":
     unittest.main()
