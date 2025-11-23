@@ -442,8 +442,6 @@ def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
     
     if files_processed == 0:
         print("No differences found or no files processed")
-        return False
-    
     return True
 
 def validate_wdiff_options(args):
