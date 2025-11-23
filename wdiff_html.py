@@ -114,8 +114,8 @@ and
 def check_wdiff_installed():
     """Check if wdiff is installed and available."""
     try:
-        subprocess.run(['wdiff', '--version'], 
-                      capture_output=True, 
+        subprocess.run(['wdiff', '--version'],
+                      capture_output=True,
                       check=True)
         return True
     except (subprocess.CalledProcessError, FileNotFoundError):
@@ -138,13 +138,13 @@ def escape_html_in_file(input_file, output_file):
     try:
         with open(input_file, 'r', encoding='utf-8') as f:
             content = f.read()
-        
+
         # Escape HTML special characters
         escaped_content = html.escape(content, quote=True)
-        
+
         with open(output_file, 'w', encoding='utf-8') as f:
             f.write(escaped_content)
-        
+
         return True
     except UnicodeDecodeError:
         # File is not text or has encoding issues
@@ -230,9 +230,9 @@ def run_wdiff(old_file, new_file, wdiff_options):
             old_file,
             new_file
         ])
-        
+
         result = subprocess.run(cmd, capture_output=True, text=True)
-        
+
         # wdiff returns:
         # 0 - no differences
         # 1 - differences found
@@ -259,10 +259,10 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
 
     if not old_exists and not new_exists:
         return 'error', (f"Error: Neither {old_file} nor {new_file} exists")
-    
+
     is_old_binary = old_exists and is_binary_file(old_file)
     is_new_binary = new_exists and is_binary_file(new_file)
-    
+
     if is_old_binary or is_new_binary:
         if old_exists and new_exists:
             if files_are_identical(old_file, new_file):
@@ -273,14 +273,14 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
             present_file = new_file if new_exists else old_file
             if not treat_absent_as_empty:
                 return 'absent', (f"Only in {os.path.dirname(present_file)}: {os.path.basename(present_file)}")
-    
+
     # Create temporary files for HTML-escaped content
     with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as tmp_old, \
          tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as tmp_new:
-        
+
         tmp_old_path = tmp_old.name
         tmp_new_path = tmp_new.name
-    
+
     try:
         if not old_exists:
             # Handle missing old file
@@ -290,7 +290,7 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
         else:
             if not escape_html_in_file(old_file, tmp_old_path):
                 return 'error', (f"Error: Could not process {old_file} (binary or encoding issue)")
-        
+
         if not new_exists:
             if not treat_absent_as_empty:
                 return 'absent', (f"Only in {os.path.dirname(old_file)}: {os.path.basename(old_file)}")
@@ -298,7 +298,7 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
         else:
             if not escape_html_in_file(new_file, tmp_new_path):
                 return 'error', (f"Error: Could not process {new_file} (binary or encoding issue)")
-        
+
         # Run wdiff on escaped temporary files
         diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options)
 
@@ -315,19 +315,19 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
             diff_content, has_hidden = collapse_unchanged_regions(diff_content, args.context)
             if not  has_hidden:
                 controls_section = ''
-        
+
         if diff_content is None:
             return False
-        
+
         # Handle identical files
         if files_identical:
             return 'identical', (f"Files {old_file} and {new_file} are identical")
-        
+
         metadata_section = getattr(args, 'diff_metadata', '')
-        
+
         if metadata_section:
             metadata_section = f'   <p class="commit-meta">{html.escape(metadata_section)}</p>\n'
-        
+
         # Generate HTML output
         html_output = html_template.format(
             diff_content=diff_content,
@@ -387,7 +387,7 @@ def process_file_pair(old_file, new_file, output_file, wdiff_options, args,
         output_file.write(html_page)
     else: # is this a good idea?
         print(html_page)
-    
+
     return True
 
 
@@ -404,40 +404,40 @@ def collect_files_recursive(directory):
 
 def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
     """Process two directories recursively."""
-    
+
     if not os.path.isdir(old_dir):
         logger.error("Error: %s is not a directory", old_dir)
         return False
-    
+
     if not os.path.isdir(new_dir):
         logger.error("Error: %s is not a directory", new_dir)
         return False
-    
+
     if not output_dir:
         logger.error("Error: -o OUTDIR must be specified with -r option")
         return False
-    
+
     # Collect all files from both directories
     old_files = collect_files_recursive(old_dir)
     new_files = collect_files_recursive(new_dir)
-    
+
     # Get union of all relative paths
     all_rel_paths = set(old_files.keys()) | set(new_files.keys())
-    
+
     files_processed = 0
-    
+
     for rel_path in sorted(all_rel_paths):
         old_file = old_files.get(rel_path)
         new_file = new_files.get(rel_path)
-        
+
         # Construct paths
         if old_file is None:
             old_file = os.path.join(old_dir, rel_path)
         if new_file is None:
             new_file = os.path.join(new_dir, rel_path)
-        
+
         output_file = os.path.join(output_dir, rel_path + '.html')
-        
+
         try:
             display_old = old_file
             display_new = new_file
@@ -445,14 +445,14 @@ def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
                 display_old = f"{args.git_display_prefix_old} {rel_path}"
             if getattr(args, 'git_display_prefix_new', None):
                 display_new = f"{args.git_display_prefix_new} {rel_path}"
-            
+
             if process_file_pair(old_file, new_file, output_file, wdiff_options, args, display_old, display_new):
                 files_processed += 1
                 print(f"Generated: {output_file}")
         except Exception as e:
             logger.error("Error processing %s: %s", rel_path, e)
             continue
-    
+
     if files_processed == 0:
         print("No differences found or no files processed")
     return True
@@ -460,7 +460,7 @@ def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
 def validate_wdiff_options(args):
     """Validate and collect wdiff options to pass through."""
     wdiff_options = []
-    
+
     # These options are valid for wdiff
     if args.ignore_case:
         wdiff_options.append('-i')
@@ -472,7 +472,7 @@ def validate_wdiff_options(args):
         wdiff_options.append('-3')
     if args.avoid_wraps:
         wdiff_options.append('-n')
-    
+
     return wdiff_options
 
 def extract_git(repo, commit, in_path=None):
@@ -486,29 +486,29 @@ def extract_git(repo, commit, in_path=None):
         commit_obj = commit
 
     tmpdir = tempfile.mkdtemp(prefix='wdiff_git_')
-    
+
     try:
         for entry in commit_obj.tree.traverse():
             rel_path = entry.path
             target_path = os.path.join(tmpdir, rel_path)
-            
+
             if in_path is not None:
                 if not rel_path.startswith(in_path):
                     continue
-            
+
             if entry.type == 'tree':
                 os.makedirs(target_path, exist_ok=True)
                 continue
-            
+
             if entry.type != 'blob':
                 # Skip entries we don't know how to materialize (e.g. submodules)
                 continue
-            
+
             parent_dir = os.path.dirname(target_path)
             if parent_dir:
                 os.makedirs(parent_dir, exist_ok=True)
             data = entry.data_stream.read()
-            
+
             if entry.mode == 0o120000:
                 # Preserve symlinks when possible
                 os.symlink(data.decode('utf-8'), target_path)
@@ -518,7 +518,7 @@ def extract_git(repo, commit, in_path=None):
     except Exception:
         shutil.rmtree(tmpdir, ignore_errors=True)
         raise
-    
+
     return tmpdir
 
 def main(argv):
@@ -533,11 +533,11 @@ Examples:
   %(prog)s -i -s file1.txt file2.txt -o output.html
         """
     )
-    
+
     parser.add_argument('old', nargs='?', default=None,
                        help='Old file or directory or commit (defaults to new^ in --git mode)')
     parser.add_argument('new', help='New file or directory or commit')
-    parser.add_argument('-o', '--output', dest='output', 
+    parser.add_argument('-o', '--output', dest='output',
                        help='Output file (required for -r mode)')
     parser.add_argument('--git',  action='store_true',
                        help='Compare git commits')
@@ -549,7 +549,7 @@ Examples:
                        help='Report when files are identical')
     parser.add_argument('-f', '--force', action='store_true',
                        help='Force overwrite of existing output files')
-    
+
     # wdiff options to pass through
     parser.add_argument('-1', '--no-deleted', action='store_true',
                        help='Inhibit output of deleted words')
@@ -567,22 +567,22 @@ Examples:
                        help='Nasconde le parti identiche sostituendole con un toggle')
     parser.add_argument('-C', '--context', nargs='?', type=int, const=10, default=10,
                        help='Numero di parole di contesto attorno alle differenze (default: 10)')
-    
+
     args = parser.parse_args(argv)
     if args.context is None or args.context < 0:
         args.context = 10
-    
+
     # Check if wdiff is installed
     if not check_wdiff_installed():
         print("Error: wdiff is not installed", file=sys.stderr)
-        print("Install it with: sudo apt-get install wdiff (Debian/Ubuntu)", 
+        print("Install it with: sudo apt-get install wdiff (Debian/Ubuntu)",
               file=sys.stderr)
         print("              or: brew install wdiff (macOS)", file=sys.stderr)
         return False
-    
+
     # Validate wdiff options
     wdiff_options = validate_wdiff_options(args)
-    
+
     # Process files or directories
 
     if args.git:
@@ -598,7 +598,7 @@ Examples:
         except Exception as exc:
             print(f"Error: Invalid git reference for new commit '{args.new}': {exc}", file=sys.stderr)
             return False
-        
+
         if args.old is None:
             if not commit_new.parents:
                 print(f"Error: Commit '{args.new}' has no parent to diff against", file=sys.stderr)
@@ -610,7 +610,7 @@ Examples:
             except Exception as exc:
                 print(f"Error: Invalid git reference for old commit '{args.old}': {exc}", file=sys.stderr)
                 return False
-        
+
         author = commit_new.author.name if commit_new.author else "Unknown"
         email = commit_new.author.email if commit_new.author else ""
         date_str = commit_new.committed_datetime.isoformat()
@@ -620,7 +620,7 @@ Examples:
         args.diff_metadata = f"Commit {sha_short} by {author_part} on {date_str}"
         args.git_display_prefix_old = f"commit {sha_old_short} file"
         args.git_display_prefix_new = f"commit {sha_short} file"
-        
+
         tmp_old = extract_git(repo, commit_old)
         tmp_new = extract_git(repo, commit_new)
         try:
@@ -643,11 +643,11 @@ Examples:
         if not os.path.isfile(args.old):
             print(f"Error: File '{args.old}' not found", file=sys.stderr)
             return False
-        
+
         if not os.path.isfile(args.new):
             print(f"Error: File '{args.new}' not found", file=sys.stderr)
             return False
-        
+
         process_file_pair(args.old, args.new, args.output, wdiff_options, args)
     return True
 
