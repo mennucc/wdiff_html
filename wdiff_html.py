@@ -243,7 +243,7 @@ def run_wdiff(old_file, new_file, wdiff_options):
             return None, None
     except FileNotFoundError:
         print("Error: wdiff command not found", file=sys.stderr)
-        sys.exit(1)
+        return None, None
 
 
 def process_file_pair_body(old_file, new_file, wdiff_options, args,
@@ -393,16 +393,16 @@ def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
     """Process two directories recursively."""
     
     if not os.path.isdir(old_dir):
-        print(f"Error: {old_dir} is not a directory", file=sys.stderr)
-        sys.exit(1)
+        logger.error("Error: %s is not a directory", old_dir)
+        return False
     
     if not os.path.isdir(new_dir):
-        print(f"Error: {new_dir} is not a directory", file=sys.stderr)
-        sys.exit(1)
+        logger.error("Error: %s is not a directory", new_dir)
+        return False
     
     if not output_dir:
-        print("Error: -o OUTDIR must be specified with -r option", file=sys.stderr)
-        sys.exit(1)
+        logger.error("Error: -o OUTDIR must be specified with -r option")
+        return False
     
     # Collect all files from both directories
     old_files = collect_files_recursive(old_dir)
@@ -437,11 +437,14 @@ def process_recursive(old_dir, new_dir, output_dir, wdiff_options, args):
                 files_processed += 1
                 print(f"Generated: {output_file}")
         except Exception as e:
-            print(f"Error processing {rel_path}: {e}", file=sys.stderr)
+            logger.error("Error processing %s: %s", rel_path, e)
             continue
     
     if files_processed == 0:
         print("No differences found or no files processed")
+        return False
+    
+    return True
 
 def validate_wdiff_options(args):
     """Validate and collect wdiff options to pass through."""
@@ -621,7 +624,8 @@ Examples:
         tmp_old = extract_git(repo, commit_old)
         tmp_new = extract_git(repo, commit_new)
         try:
-            process_recursive(tmp_old, tmp_new, args.output, wdiff_options, args)
+            if not process_recursive(tmp_old, tmp_new, args.output, wdiff_options, args):
+                return False
         finally:
             shutil.rmtree(tmp_old, ignore_errors=True)
             shutil.rmtree(tmp_new, ignore_errors=True)
@@ -629,7 +633,8 @@ Examples:
         if args.old is None:
             print("Error: Old directory path must be provided for recursive comparison", file=sys.stderr)
             return False
-        process_recursive(args.old, args.new, args.output, wdiff_options, args)
+        if not process_recursive(args.old, args.new, args.output, wdiff_options, args):
+            return False
     else:
         # Single file mode
         if args.old is None:
