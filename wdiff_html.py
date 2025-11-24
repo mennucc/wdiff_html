@@ -38,11 +38,6 @@ HTML_TEMPLATE_HEAD = """<!DOCTYPE html>
 
 HTML_TEMPLATE_CSS = """
     <style>
-        body {
-            font-family: monospace;
-            margin: 20px;
-            line-height: 1.6;
-        }
         .wdiff_deleted {
             background-color: #ffdddd;
             color: #aa0000;
@@ -50,10 +45,6 @@ HTML_TEMPLATE_CSS = """
         .wdiff_added {
             background-color: #ddffdd;
             color: #00aa00;
-        }
-        pre {
-            white-space: pre-wrap;
-            word-wrap: break-word;
         }
         .wdiff_hidden-block {
             display: none;
