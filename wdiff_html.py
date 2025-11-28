@@ -130,6 +130,8 @@ and
     </pre>
 """)
 
+HTML_COLLAPSE_BUTTON = \
+"""{prefix}<button class="wdiff_toggle-btn" data-ellipsis="1" data-target="{hid}" onclick="toggleSingle(this)">[…]</button><span id="{hid}" class="wdiff_hidden-block">{middle}</span>{suffix}"""
 
 
 def check_wdiff_installed():
@@ -184,7 +186,7 @@ def files_are_identical(file1, file2):
         return False
 
 
-def _collapse_segment(segment, ctx_words, hidden_id):
+def _collapse_segment(segment, ctx_words, hidden_id, html_collapse_button = HTML_COLLAPSE_BUTTON):
     """Collapse middle of an unchanged segment leaving context words visible."""
     # Identify word spans (non-whitespace sequences)
     words = list(re.finditer(r'\S+', segment))
@@ -199,14 +201,11 @@ def _collapse_segment(segment, ctx_words, hidden_id):
     suffix = segment[suffix_start:]
     hid = f"hidden-{hidden_id}"
     hidden_id += 1
-    collapsed = (
-        f"{prefix}<button class=\"wdiff_toggle-btn\" data-ellipsis=\"1\" data-target=\"{hid}\" onclick=\"toggleSingle(this)\">[…]</button>"
-        f"<span id=\"{hid}\" class=\"wdiff_hidden-block\">{middle}</span>{suffix}"
-    )
+    collapsed = html_collapse_button.format(**(locals()))
     return collapsed, hidden_id
 
 
-def collapse_unchanged_regions(diff_content, ctx_words):
+def collapse_unchanged_regions(diff_content, ctx_words, html_collapse_button = HTML_COLLAPSE_BUTTON):
     """Collapse long unchanged regions, keeping context around changes."""
     # Split diff content into unchanged and changed spans
     parts = re.split(r'(</?span[^>]*>)', diff_content)
@@ -218,7 +217,7 @@ def collapse_unchanged_regions(diff_content, ctx_words):
         if part.startswith('<span'):
             # flush buffer of unchanged text before entering a span
             if buffer:
-                collapsed, hidden_id = _collapse_segment(buffer, ctx_words, hidden_id)
+                collapsed, hidden_id = _collapse_segment(buffer, ctx_words, hidden_id, html_collapse_button)
                 rebuilt.append(collapsed)
                 buffer = ''
             rebuilt.append(part)
@@ -232,7 +231,7 @@ def collapse_unchanged_regions(diff_content, ctx_words):
             else:
                 buffer += part
     if buffer:
-        collapsed, hidden_id = _collapse_segment(buffer, ctx_words, hidden_id)
+        collapsed, hidden_id = _collapse_segment(buffer, ctx_words, hidden_id, html_collapse_button)
         rebuilt.append(collapsed)
     collapsed_text = ''.join(rebuilt)
     return collapsed_text, hidden_id > 0
@@ -269,7 +268,7 @@ def run_wdiff(old_file, new_file, wdiff_options):
 
 
 def process_file_pair_body(old_file, new_file, wdiff_options, args,
-                      display_old=None, display_new=None, html_template=HTML_TEMPLATE_BODY):
+                      display_old=None, display_new=None, html_template=HTML_TEMPLATE_BODY, html_collapse_button = HTML_COLLAPSE_BUTTON):
     """Process a single pair of files and generate HTML diff."""
 
     report_identical_files = getattr(args, 'report_identical_files', False)
@@ -333,7 +332,7 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
         controls_section = getattr(args, 'controls_section', controls_section)
         #
         if diff_content and getattr(args, 'hide_equal', False):
-            diff_content, has_hidden = collapse_unchanged_regions(diff_content, args.context)
+            diff_content, has_hidden = collapse_unchanged_regions(diff_content, args.context, html_collapse_button)
             if not  has_hidden:
                 controls_section = ''
 
