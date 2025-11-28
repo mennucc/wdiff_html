@@ -87,18 +87,26 @@ HTML_TEMPLATE_JS = """
     <script>
     function toggleHidden(id) {
         var el = document.getElementById(id);
-        if (!el) return;
-        el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'inline' : 'none';
+        if (!el) return null;
+        var isHidden = el.style.display === 'none' ||
+            (el.style.display === '' && window.getComputedStyle(el).display === 'none');
+        var newDisplay = isHidden ? 'inline' : 'none';
+        el.style.display = newDisplay;
+        return newDisplay === 'inline';
     }
     function toggleSingle(btn) {
         var id = btn.getAttribute('data-target');
-        toggleHidden(id);
+        var shown = toggleHidden(id);
+        if (shown === null) return;
+        btn.style.display = shown ? 'none' : 'inline-block';
     }
     function showAll() {
         document.querySelectorAll('.wdiff_hidden-block').forEach(function(el) { el.style.display = 'inline'; });
+        document.querySelectorAll('[data-ellipsis]').forEach(function(btn) { btn.style.display = 'none'; });
     }
     function hideAll() {
         document.querySelectorAll('.wdiff_hidden-block').forEach(function(el) { el.style.display = 'none'; });
+        document.querySelectorAll('[data-ellipsis]').forEach(function(btn) { btn.style.display = 'inline-block'; });
     }
     </script>
 """
@@ -192,7 +200,7 @@ def _collapse_segment(segment, ctx_words, hidden_id):
     hid = f"hidden-{hidden_id}"
     hidden_id += 1
     collapsed = (
-        f"{prefix}<button class=\"wdiff_toggle-btn\" data-target=\"{hid}\" onclick=\"toggleSingle(this)\">[…]</button>"
+        f"{prefix}<button class=\"wdiff_toggle-btn\" data-ellipsis=\"1\" data-target=\"{hid}\" onclick=\"toggleSingle(this)\">[…]</button>"
         f"<span id=\"{hid}\" class=\"wdiff_hidden-block\">{middle}</span>{suffix}"
     )
     return collapsed, hidden_id
