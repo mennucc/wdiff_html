@@ -335,7 +335,8 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
                 return 'error', _(f"Error: Could not process {new_file} (binary or encoding issue)")
 
         # Run wdiff on escaped temporary files
-        diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options)
+        color_mode = getattr(args, 'color_style', 'style')
+        diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options, color_mode=color_mode)
 
         # possibly collapse identical stuff
         controls_section = (
@@ -604,6 +605,9 @@ Examples:
                        help=_('Hide identical parts behind a toggle'))
     parser.add_argument('-C', '--context', nargs='?', type=int, const=10, default=None,
                        help=_('Number of context words around differences (implies --hide; default: 10)'))
+    parser.add_argument('--color-style', dest='color_style',
+                       choices=['style', 'css', 'strike'], default='style',
+                       help=_('Color mode for differences: style, css, or strike (default: style)'))
 
     args = parser.parse_args(argv)
     if args.context is not None and args.context < 0:
