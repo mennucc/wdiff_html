@@ -237,7 +237,7 @@ def collapse_unchanged_regions(diff_content, ctx_words, html_collapse_button = H
     return collapsed_text, hidden_id > 0
 
 
-def run_wdiff(old_file, new_file, wdiff_options, color_mode='css'):
+def run_wdiff(old_file, new_file, wdiff_options, color_mode='style'):
     """Run wdiff with HTML markup options."""
     try:
         # Build wdiff command with options

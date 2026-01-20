@@ -2,6 +2,8 @@
 
 import os
 import sys
+import shutil
+import contextlib
 import tempfile
 import types
 import unittest
@@ -13,101 +15,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import wdiff_html
 
-wdiff_installed = wdiff_html.check_wdiff_installed()
+WDIFF_AVAILABLE = shutil.which("wdiff") is not None
+if not WDIFF_AVAILABLE:
+    print("Warning: wdiff not installed; using mocks for tests.", file=sys.stderr)
 
 class TestMockWdiffHtml(unittest.TestCase):
-    def setUp(self):
-        self.tmpdir = tempfile.TemporaryDirectory()
-        base = Path(self.tmpdir.name)
-        self.old_file = base / "old.txt"
-        self.new_file = base / "new.txt"
-        self.output_file = base / "out.html"
-        self.old_file.write_text("alpha beta gamma\n", encoding="utf-8")
-        self.new_file.write_text("alpha beta delta\n", encoding="utf-8")
-        self.args = types.SimpleNamespace(
-            report_identical_files=False,
-            treat_absent_as_empty=False,
-            force=True,
-            hide_equal=True,
-            context=10,
-            diff_metadata="meta",
-            controls_section=(
-                '   <div class="wdiff_controls">'
-                '<button class="wdiff_toggle-btn" onclick="hideAll()">Nascondi tutto</button>'
-                '<button class="wdiff_toggle-btn" onclick="showAll()">Mostra tutto</button>'
-                "</div>\n"
-            ),
-        )
-
-    def tearDown(self):
-        self.tmpdir.cleanup()
-
-    def test_js_selectors_use_prefixed_class(self):
-        js = wdiff_html.HTML_TEMPLATE_JS
-        self.assertIn(".wdiff_hidden-block", js)
-        self.assertNotIn(".hidden-block", js.replace(".wdiff_hidden-block", ""))
-
-    def test_collapse_segment_uses_prefixed_classes(self):
-        collapsed, next_id = wdiff_html._collapse_segment("one two three four", ctx_words=1, hidden_id=0)
-        self.assertIn('class="wdiff_toggle-btn"', collapsed)
-        self.assertIn('class="wdiff_hidden-block"', collapsed)
-        self.assertEqual(next_id, 1)
-
-    @mock.patch("wdiff_html.run_wdiff")
-    def test_process_file_pair_body_returns_diff(self, mock_run_wdiff):
-        mock_run_wdiff.return_value = ('<span class="wdiff_deleted">gamma</span>', False)
-        status, html_output = wdiff_html.process_file_pair_body(
-            str(self.old_file),
-            str(self.new_file),
-            ["-i"],
-            self.args,
-            display_old="old",
-            display_new="new",
-        )
-        self.assertEqual(status, "diff")
-        self.assertIn("wdiff_deleted", html_output)
-        self.assertIn("old", html_output)
-        self.assertIn("new", html_output)
-
-    @mock.patch("wdiff_html.run_wdiff")
-    def test_process_file_pair_writes_html_file(self, mock_run_wdiff):
-        mock_run_wdiff.return_value = ('<span class="wdiff_deleted">gamma</span>', False)
-        ok = wdiff_html.process_file_pair(
-            str(self.old_file),
-            str(self.new_file),
-            str(self.output_file),
-            [],
-            self.args,
-            display_old="old",
-            display_new="new",
-        )
-        self.assertTrue(ok)
-        content = self.output_file.read_text(encoding="utf-8")
-        self.assertIn("<html", content)
-        self.assertIn("wdiff_deleted", content)
-        self.assertIn("wdiff_toggle-btn", content)
-
-    @mock.patch("wdiff_html.check_wdiff_installed", return_value=True)
-    @mock.patch("wdiff_html.run_wdiff")
-    def test_main_single_file_path(self, mock_run_wdiff, _):
-        mock_run_wdiff.return_value = ("<span>diff</span>", False)
-        ret = wdiff_html.main(
-            [
-                str(self.old_file),
-                str(self.new_file),
-                "-o",
-                str(self.output_file),
-                "--hide",
-                "-C",
-                "5",
-            ]
-        )
-        self.assertTrue(ret)
-        mock_run_wdiff.assert_called_once()
-        self.assertTrue(self.output_file.exists())
-
-@unittest.skipIf(not wdiff_installed, '`wdiff` is not available')
-class TestWdiffHtml(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         self.base = base = Path(self.tmpdir.name)
@@ -145,65 +57,193 @@ class TestWdiffHtml(unittest.TestCase):
         self.assertIn('class="wdiff_hidden-block"', collapsed)
         self.assertEqual(next_id, 1)
 
-    def test_process_file_pair_body_returns_diff(self):
-        status, html_output = wdiff_html.process_file_pair_body(
-            str(self.old_file),
-            str(self.new_file),
-            ["-i"],
-            self.args,
-            display_old="old",
-            display_new="new",
-        )
-        self.assertEqual(status, "diff")
+        
+    def maybe_mock_run_wdiff(self, return_value):
+        if WDIFF_AVAILABLE:
+            return contextlib.nullcontext()
+        return mock.patch("wdiff_html.run_wdiff", return_value=return_value)
+
+    def maybe_mock_check_wdiff_installed(self):
+        if WDIFF_AVAILABLE:
+            return contextlib.nullcontext()
+        return mock.patch("wdiff_html.check_wdiff_installed", return_value=True)
+
+    def assert_has_style_markup(self, html_output):
+        self.assertIn("color:rgb(150,10,10)", html_output)
+        self.assertIn("color:rgb(10,150,10)", html_output)
+
+    def assert_has_css_markup(self, html_output):
         self.assertIn("wdiff_deleted", html_output)
+        self.assertIn("wdiff_added", html_output)
+
+    def assert_has_strike_markup(self, html_output):
+        self.assertIn("<strike>", html_output)
+        self.assertIn("</strike>", html_output)
+        self.assertIn("<b>", html_output)
+        self.assertIn("</b>", html_output)
+
+
+    def test_process_file_pair_body_returns_diff(self):
+        return_value = (
+            '<span style="color:rgb(150,10,10)">gamma</span> '
+            '<span style="color:rgb(10,150,10)">delta</span>',
+            False,
+        )
+        with self.maybe_mock_run_wdiff(return_value):
+            status, html_output = wdiff_html.process_file_pair_body(
+                str(self.old_file),
+                str(self.new_file),
+                ["-i"],
+                self.args,
+                display_old="old",
+                display_new="new",
+            )
+        self.assertEqual(status, "diff")
+        self.assert_has_style_markup(html_output)
         self.assertIn("old", html_output)
         self.assertIn("new", html_output)
 
     def test_process_file_pair_writes_html_file(self):
-        ok = wdiff_html.process_file_pair(
-            str(self.old_file),
-            str(self.new_file),
-            str(self.output_file),
-            [],
-            self.args,
-            display_old="old",
-            display_new="new",
+        return_value = (
+            '<span style="color:rgb(150,10,10)">gamma</span> '
+            '<span style="color:rgb(10,150,10)">delta</span>',
+            False,
         )
+        with self.maybe_mock_run_wdiff(return_value):
+            ok = wdiff_html.process_file_pair(
+                str(self.old_file),
+                str(self.new_file),
+                str(self.output_file),
+                [],
+                self.args,
+                display_old="old",
+                display_new="new",
+            )
         self.assertTrue(ok)
         content = self.output_file.read_text(encoding="utf-8")
         self.assertIn("<html", content)
-        self.assertIn("wdiff_deleted", content)
+        self.assert_has_style_markup(content)
         self.assertIn("wdiff_toggle-btn", content)
 
     def test_main_single_file_path(self):
-        ret = wdiff_html.main(
-            [
+        with self.maybe_mock_check_wdiff_installed(), self.maybe_mock_run_wdiff(("<span>diff</span>", False)):
+            ret = wdiff_html.main(
+                [
+                    str(self.old_file),
+                    str(self.new_file),
+                    "-o",
+                    str(self.output_file),
+                    "--hide",
+                    "-C",
+                    "5",
+                ]
+            )
+        self.assertTrue(ret)
+        self.assertTrue(self.output_file.exists())
+
+    def test_run_wdiff_style_mode(self):
+        if not WDIFF_AVAILABLE:
+            with mock.patch("subprocess.run") as mock_run:
+                mock_run.return_value = types.SimpleNamespace(returncode=1, stdout="style", stderr="")
+                output, identical = wdiff_html.run_wdiff(
+                    str(self.old_file),
+                    str(self.new_file),
+                    [],
+                    color_mode="style",
+                )
+                self.assertEqual(output, "style")
+                self.assertFalse(identical)
+                cmd = mock_run.call_args[0][0]
+                self.assertIn('<span style="color:rgb(150,10,10)">', cmd)
+                self.assertIn('<span style="color:rgb(10,150,10)">', cmd)
+        else:
+            output, identical = wdiff_html.run_wdiff(
                 str(self.old_file),
                 str(self.new_file),
-                "-o",
-                str(self.output_file),
-                "--hide",
-                "-C",
-                "5",
-            ]
-        )
-        self.assertTrue(ret)
+                [],
+                color_mode="style",
+            )
+            self.assertFalse(identical)
+            self.assertIn('<span style="color:rgb(150,10,10)">', output)
+            self.assertIn('<span style="color:rgb(10,150,10)">', output)
 
+    def test_run_wdiff_css_mode(self):
+        if not WDIFF_AVAILABLE:
+            with mock.patch("subprocess.run") as mock_run:
+                mock_run.return_value = types.SimpleNamespace(returncode=1, stdout="css", stderr="")
+                output, identical = wdiff_html.run_wdiff(
+                    str(self.old_file),
+                    str(self.new_file),
+                    [],
+                    color_mode="css",
+                )
+                self.assertEqual(output, "css")
+                self.assertFalse(identical)
+                cmd = mock_run.call_args[0][0]
+                self.assertIn('<span class="wdiff_deleted">', cmd)
+                self.assertIn('<span class="wdiff_added">', cmd)
+        else:
+            output, identical = wdiff_html.run_wdiff(
+                str(self.old_file),
+                str(self.new_file),
+                [],
+                color_mode="css",
+            )
+            self.assertFalse(identical)
+            self.assertIn('<span class="wdiff_deleted">', output)
+            self.assertIn('<span class="wdiff_added">', output)
+
+    def test_run_wdiff_strike_mode(self):
+        if not WDIFF_AVAILABLE:
+            with mock.patch("subprocess.run") as mock_run:
+                mock_run.return_value = types.SimpleNamespace(returncode=1, stdout="strike", stderr="")
+                output, identical = wdiff_html.run_wdiff(
+                    str(self.old_file),
+                    str(self.new_file),
+                    [],
+                    color_mode="strike",
+                )
+                self.assertEqual(output, "strike")
+                self.assertFalse(identical)
+                cmd = mock_run.call_args[0][0]
+                self.assertIn("<strike>", cmd)
+                self.assertIn("</strike>", cmd)
+                self.assertIn("<b>", cmd)
+                self.assertIn("</b>", cmd)
+        else:
+            output, identical = wdiff_html.run_wdiff(
+                str(self.old_file),
+                str(self.new_file),
+                [],
+                color_mode="strike",
+            )
+            self.assertFalse(identical)
+            self.assertIn("<strike>", output)
+            self.assertIn("</strike>", output)
+            self.assertIn("<b>", output)
+            self.assertIn("</b>", output)
 
     def test_main_recursive_dirs(self):
         output_dir = self.base / "lorem_out"
-        ret = wdiff_html.main(
-            [
-                str(Path(__file__).parent / "dir1"),
-                str(Path(__file__).parent / "dir2"),
-                "-r",
-                "-o",
-                str(output_dir),
-                "--hide",
-                "-C",
-                "5",
-            ]
-        )
+        with self.maybe_mock_check_wdiff_installed(), self.maybe_mock_run_wdiff(
+            (
+                '<span style="color:rgb(150,10,10)">gamma</span> '
+                '<span style="color:rgb(10,150,10)">delta</span>',
+                False,
+            )
+        ):
+            ret = wdiff_html.main(
+                [
+                    str(Path(__file__).parent / "dir1"),
+                    str(Path(__file__).parent / "dir2"),
+                    "-r",
+                    "-o",
+                    str(output_dir),
+                    "--hide",
+                    "-C",
+                    "5",
+                ]
+            )
         self.assertTrue(ret)
         generated = output_dir / "lorem.txt.html"
         self.assertTrue(generated.exists())
