@@ -131,7 +131,7 @@ and
 """)
 
 HTML_COLLAPSE_BUTTON = \
-"""{prefix}<button class="wdiff_toggle-btn" data-ellipsis="1" data-target="{hid}" onclick="toggleSingle(this)">[…]</button><span id="{hid}" class="wdiff_hidden-block">{middle}</span>{suffix}"""
+"""{prefix}<span class="wdiff_toggle-btn" data-ellipsis="1" data-target="{hid}" onclick="toggleSingle(this)">[…]</span><span id="{hid}" class="wdiff_hidden-block">{middle}</span>{suffix}"""
 
 
 def check_wdiff_installed():
