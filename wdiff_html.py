@@ -602,11 +602,15 @@ Examples:
                        help=_('Report binary file differences (otherwise they are skipped)'))
     parser.add_argument('--hide', dest='hide_equal', action='store_true',
                        help=_('Hide identical parts behind a toggle'))
-    parser.add_argument('-C', '--context', nargs='?', type=int, const=10, default=10,
-                       help=_('Number of context words around differences (default: 10)'))
+    parser.add_argument('-C', '--context', nargs='?', type=int, const=10, default=None,
+                       help=_('Number of context words around differences (implies --hide; default: 10)'))
 
     args = parser.parse_args(argv)
-    if args.context is None or args.context < 0:
+    if args.context is not None and args.context < 0:
+        args.context = 10
+    if args.context is not None:
+        args.hide_equal = True
+    elif args.hide_equal:
         args.context = 10
 
     # Check if wdiff is installed
