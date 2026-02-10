@@ -150,6 +150,7 @@ class TestMockWdiffHtml(unittest.TestCase):
                     str(self.new_file),
                     [],
                     color_mode="style",
+                    python_wdiff="no",
                 )
                 self.assertEqual(output, "style")
                 self.assertFalse(identical)
@@ -176,6 +177,7 @@ class TestMockWdiffHtml(unittest.TestCase):
                     str(self.new_file),
                     [],
                     color_mode="css",
+                    python_wdiff="no",
                 )
                 self.assertEqual(output, "css")
                 self.assertFalse(identical)
@@ -202,6 +204,7 @@ class TestMockWdiffHtml(unittest.TestCase):
                     str(self.new_file),
                     [],
                     color_mode="strike",
+                    python_wdiff="no",
                 )
                 self.assertEqual(output, "strike")
                 self.assertFalse(identical)
@@ -242,6 +245,8 @@ class TestMockWdiffHtml(unittest.TestCase):
                     "--hide",
                     "-C",
                     "5",
+                    "--python-wdiff",
+                    "auto",
                 ]
             )
         self.assertTrue(ret)
@@ -249,6 +254,44 @@ class TestMockWdiffHtml(unittest.TestCase):
         self.assertTrue(generated.exists())
         content = generated.read_text(encoding="utf-8")
         self.assertIn("wdiff_", content)
+
+    def test_python_wdiff_fallback_style(self):
+        output, identical = wdiff_html.run_wdiff(
+            str(self.old_file),
+            str(self.new_file),
+            [],
+            color_mode="style",
+            python_wdiff="yes",
+        )
+        self.assertFalse(identical)
+        self.assertIn("color:rgb(150,10,10)", output)
+        self.assertIn("color:rgb(10,150,10)", output)
+
+    def test_python_wdiff_fallback_css(self):
+        output, identical = wdiff_html.run_wdiff(
+            str(self.old_file),
+            str(self.new_file),
+            [],
+            color_mode="css",
+            python_wdiff="yes",
+        )
+        self.assertFalse(identical)
+        self.assertIn("wdiff_deleted", output)
+        self.assertIn("wdiff_added", output)
+
+    def test_python_wdiff_fallback_strike(self):
+        output, identical = wdiff_html.run_wdiff(
+            str(self.old_file),
+            str(self.new_file),
+            [],
+            color_mode="strike",
+            python_wdiff="yes",
+        )
+        self.assertFalse(identical)
+        self.assertIn("<strike>", output)
+        self.assertIn("</strike>", output)
+        self.assertIn("<b>", output)
+        self.assertIn("</b>", output)
 
 
 

@@ -299,6 +299,11 @@ def run_wdiff_python(old_file, new_file, color_mode='style'):
 def run_wdiff(old_file, new_file, wdiff_options, color_mode='style', python_wdiff='auto'):
     """Run wdiff with HTML markup options."""
     try:
+        if python_wdiff == 'yes':
+            return run_wdiff_python(old_file, new_file, color_mode=color_mode)
+        if python_wdiff == 'auto' and not check_wdiff_installed():
+            return run_wdiff_python(old_file, new_file, color_mode=color_mode)
+
         # Build wdiff command with options
         cmd = ['wdiff']
         cmd.extend(wdiff_options)
@@ -326,6 +331,8 @@ def run_wdiff(old_file, new_file, wdiff_options, color_mode='style', python_wdif
             print(_(f"Error running wdiff: {result.stderr}"), file=sys.stderr)
             return None, None
     except FileNotFoundError:
+        if python_wdiff == 'auto':
+            return run_wdiff_python(old_file, new_file, color_mode=color_mode)
         print(_("Error: wdiff command not found"), file=sys.stderr)
         return None, None
 
@@ -384,7 +391,14 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
 
         # Run wdiff on escaped temporary files
         color_mode = getattr(args, 'color_style', 'style')
-        diff_content, files_identical = run_wdiff(tmp_old_path, tmp_new_path, wdiff_options, color_mode=color_mode)
+        python_wdiff = getattr(args, 'python_wdiff', 'auto')
+        diff_content, files_identical = run_wdiff(
+            tmp_old_path,
+            tmp_new_path,
+            wdiff_options,
+            color_mode=color_mode,
+            python_wdiff=python_wdiff,
+        )
 
         # possibly collapse identical stuff
         controls_section = (
@@ -656,6 +670,9 @@ Examples:
     parser.add_argument('--color-style', dest='color_style',
                        choices=['style', 'css', 'strike'], default='style',
                        help=_('Color mode for differences: style, css, or strike (default: style)'))
+    parser.add_argument('--python-wdiff', dest='python_wdiff',
+                       choices=['auto', 'yes', 'no'], default='auto',
+                       help=_('Use Python-based diff: auto (fallback), yes, or no'))
 
     args = parser.parse_args(argv)
     if args.context is not None and args.context < 0:
@@ -665,8 +682,8 @@ Examples:
     elif args.hide_equal:
         args.context = 10
 
-    # Check if wdiff is installed
-    if not check_wdiff_installed():
+    # Check if wdiff is installed (only required when explicitly disabled)
+    if args.python_wdiff == 'no' and not check_wdiff_installed():
         print(_("Error: wdiff is not installed."
                 "Install it with: sudo apt-get install wdiff (Debian/Ubuntu)"),
               file=sys.stderr)
