@@ -19,6 +19,7 @@ import html
 import re
 import gettext
 import locale
+import difflib
 
 import logging, logging.handlers
 logger = logging.getLogger(__name__)
@@ -249,6 +250,50 @@ def _wdiff_tags(color_mode):
         '<span style="color:rgb(10,150,10)">',
         '</span>'
     )
+
+
+def run_wdiff_python(old_file, new_file, color_mode='style'):
+    """Pure-Python word diff fallback, returns HTML-marked output."""
+    try:
+        with open(old_file, 'r', encoding='utf-8') as fh:
+            old_text = fh.read()
+        with open(new_file, 'r', encoding='utf-8') as fh:
+            new_text = fh.read()
+    except OSError as exc:
+        print(_(f"Error reading files: {exc}"), file=sys.stderr)
+        return None, None
+
+    if old_text == new_text:
+        return old_text, True
+
+    del_open, del_close, add_open, add_close = _wdiff_tags(color_mode)
+
+    # Tokenize into whitespace and non-whitespace to preserve spacing
+    old_tokens = re.findall(r'\s+|[^\s]+', old_text, flags=re.UNICODE)
+    new_tokens = re.findall(r'\s+|[^\s]+', new_text, flags=re.UNICODE)
+
+    sm = difflib.SequenceMatcher(None, old_tokens, new_tokens)
+    out = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == 'equal':
+            out.append(''.join(old_tokens[i1:i2]))
+        elif tag == 'delete':
+            chunk = ''.join(old_tokens[i1:i2])
+            if chunk:
+                out.append(del_open + chunk + del_close)
+        elif tag == 'insert':
+            chunk = ''.join(new_tokens[j1:j2])
+            if chunk:
+                out.append(add_open + chunk + add_close)
+        elif tag == 'replace':
+            del_chunk = ''.join(old_tokens[i1:i2])
+            add_chunk = ''.join(new_tokens[j1:j2])
+            if del_chunk:
+                out.append(del_open + del_chunk + del_close)
+            if add_chunk:
+                out.append(add_open + add_chunk + add_close)
+
+    return ''.join(out), False
 
 
 def run_wdiff(old_file, new_file, wdiff_options, color_mode='style', python_wdiff='auto'):
