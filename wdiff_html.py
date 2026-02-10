@@ -237,30 +237,33 @@ def collapse_unchanged_regions(diff_content, ctx_words, html_collapse_button = H
     return collapsed_text, hidden_id > 0
 
 
-def run_wdiff(old_file, new_file, wdiff_options, color_mode='style'):
+def _wdiff_tags(color_mode):
+    if color_mode == 'strike':
+        return '<strike>', '</strike>', '<b>', '</b>'
+    if color_mode == 'css':
+        return '<span class="wdiff_deleted">', '</span>', '<span class="wdiff_added">', '</span>'
+    # default: inline styles
+    return (
+        '<span style="color:rgb(150,10,10)">',
+        '</span>',
+        '<span style="color:rgb(10,150,10)">',
+        '</span>'
+    )
+
+
+def run_wdiff(old_file, new_file, wdiff_options, color_mode='style', python_wdiff='auto'):
     """Run wdiff with HTML markup options."""
     try:
         # Build wdiff command with options
         cmd = ['wdiff']
         cmd.extend(wdiff_options)
-        if color_mode == 'strike':
-            cmd.extend([
-                '-w', '<strike>',
-                '-x', '</strike>',
-                '-y', '<b>',
-                '-z', '</b>'])
-        elif color_mode == 'style':
-                cmd.extend([
-                    '-w', '<span style="color:rgb(150,10,10)">',
-                    '-x', '</span>',
-                    '-y', '<span style="color:rgb(10,150,10)">',
-                    '-z', '</span>'])
-        elif color_mode == 'css':
-            cmd.extend([
-                '-w', '<span class="wdiff_deleted">',
-                '-x', '</span>',
-                '-y', '<span class="wdiff_added">',
-                '-z', '</span>'])
+        del_open, del_close, add_open, add_close = _wdiff_tags(color_mode)
+        cmd.extend([
+            '-w', del_open,
+            '-x', del_close,
+            '-y', add_open,
+            '-z', add_close,
+        ])
         cmd.extend([
             old_file,
             new_file
