@@ -626,19 +626,21 @@ def main(argv):
     parser = argparse.ArgumentParser(
         description=_('Generate HTML diff output from wdiff with colored changes'),
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
+        epilog=_("""
 Examples:
   %(prog)s file1.txt file2.txt -o output.html
   %(prog)s -r dir1 dir2 -o output_dir
+  %(prog)s --git OLD NEW -o output_dir
   %(prog)s -i -s file1.txt file2.txt -o output.html
-        """
+In recursive and git mode, -o must point to an output directory. One HTML file is written for each compared file, mirroring its relative path.
+        """)
     )
 
     parser.add_argument('old', nargs='?', default=None,
                        help=_('Old file or directory or commit (defaults to new^ in --git mode)'))
     parser.add_argument('new', help=_('New file or directory or commit'))
     parser.add_argument('-o', '--output', dest='output',
-                       help=_('Output file (required for -r mode)'))
+                       help=_('Output HTML file, or output directory in -r/--git mode'))
     parser.add_argument('--git',  action='store_true',
                        help=_('Compare git commits'))
     parser.add_argument('-r', '--recursive', action='store_true',
@@ -669,10 +671,10 @@ Examples:
                        help=_('Number of context words around differences (implies --hide; default: 10)'))
     parser.add_argument('--color-style', dest='color_style',
                        choices=['style', 'css', 'strike'], default='style',
-                       help=_('Color mode for differences: style, css, or strike (default: style)'))
+                       help=_('Markup style for differences: style, css, or strike (default: style)'))
     parser.add_argument('--python-wdiff', dest='python_wdiff',
                        choices=['auto', 'yes', 'no'], default='auto',
-                       help=_('Use Python-based diff: auto (fallback), yes, or no'))
+                       help=_('Use the Python diff engine: auto (fallback), yes, or no'))
 
     args = parser.parse_args(argv)
     if args.context is not None and args.context < 0:

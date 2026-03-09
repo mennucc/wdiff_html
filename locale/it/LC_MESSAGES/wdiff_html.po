@@ -138,8 +138,8 @@ msgid "New file or directory or commit"
 msgstr "File, directory o commit nuovo"
 
 #: wdiff_html.py:556
-msgid "Output file (required for -r mode)"
-msgstr "File di output (richiesto con opzione -r)"
+msgid "Output HTML file, or output directory in -r/--git mode"
+msgstr "File HTML di output, oppure directory di output in modalità -r/--git"
 
 #: wdiff_html.py:558
 msgid "Compare git commits"
@@ -190,8 +190,20 @@ msgid "Hide identical parts behind a toggle"
 msgstr "Nasconde le parti identiche dietro un toggle"
 
 #: wdiff_html.py:584
-msgid "Number of context words around differences (default: 10)"
-msgstr "Numero di parole di contesto attorno alle differenze (predefinito: 10)"
+msgid "Number of context words around differences (implies --hide; default: 10)"
+msgstr ""
+"Numero di parole di contesto attorno alle differenze (implica --hide; "
+"predefinito: 10)"
+
+#: wdiff_html.py:592
+msgid "Markup style for differences: style, css, or strike (default: style)"
+msgstr ""
+"Stile del markup per le differenze: style, css oppure strike (predefinito: "
+"style)"
+
+#: wdiff_html.py:595
+msgid "Use the Python diff engine: auto (fallback), yes, or no"
+msgstr "Usa il motore diff in Python: auto (ripiego), yes oppure no"
 
 #: wdiff_html.py:592
 msgid ""
@@ -210,6 +222,29 @@ msgstr ""
 "Errore: `python-git` non è installato\n"
 "Installalo con: sudo apt-get install python-git (Debian/Ubuntu)\n"
 "        oppure con: `pip3 install GitPython`\n"
+
+#: wdiff_html.py:629
+msgid ""
+"\n"
+"Examples:\n"
+"  %(prog)s file1.txt file2.txt -o output.html\n"
+"  %(prog)s -r dir1 dir2 -o output_dir\n"
+"  %(prog)s --git OLD NEW -o output_dir\n"
+"  %(prog)s -i -s file1.txt file2.txt -o output.html\n"
+"In recursive and git mode, -o must point to an output directory. One HTML "
+"file is written for each compared file, mirroring its relative path.\n"
+"        "
+msgstr ""
+"\n"
+"Esempi:\n"
+"  %(prog)s file1.txt file2.txt -o output.html\n"
+"  %(prog)s -r dir1 dir2 -o output_dir\n"
+"  %(prog)s --git OLD NEW -o output_dir\n"
+"  %(prog)s -i -s file1.txt file2.txt -o output.html\n"
+"In modalità ricorsiva e git, -o deve indicare una directory di output. Viene "
+"scritto un file HTML per ogni file confrontato, mantenendo il relativo "
+"percorso.\n"
+"        "
 
 #: wdiff_html.py:614
 #, python-brace-format
