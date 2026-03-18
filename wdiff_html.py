@@ -252,8 +252,10 @@ def _wdiff_tags(color_mode):
     )
 
 
-def run_wdiff_python(old_file, new_file, color_mode='style'):
+def run_wdiff_python(old_file, new_file, color_mode='style', pattern=None):
     """Pure-Python word diff fallback, returns HTML-marked output."""
+    if pattern is None:
+        pattern = r'\s+|\w+|[^\s\w]+'
     try:
         with open(old_file, 'r', encoding='utf-8') as fh:
             old_text = fh.read()
@@ -269,8 +271,9 @@ def run_wdiff_python(old_file, new_file, color_mode='style'):
     del_open, del_close, add_open, add_close = _wdiff_tags(color_mode)
 
     # Tokenize into whitespace and non-whitespace to preserve spacing
-    old_tokens = re.findall(r'\s+|[^\s]+', old_text, flags=re.UNICODE)
-    new_tokens = re.findall(r'\s+|[^\s]+', new_text, flags=re.UNICODE)
+
+    old_tokens = re.findall(pattern, old_text, flags=re.UNICODE)
+    new_tokens = re.findall(pattern, new_text, flags=re.UNICODE)
 
     sm = difflib.SequenceMatcher(None, old_tokens, new_tokens)
     out = []
