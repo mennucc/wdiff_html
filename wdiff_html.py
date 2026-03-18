@@ -700,7 +700,7 @@ In recursive and git mode, -o must point to an output directory. One HTML file i
     if args.git:
         if git is None:
             print(_("Error: `python-git` is not installed\n"
-                    "Install it with: sudo apt-get install python-git (Debian/Ubuntu)\n"
+                    "Install it with: sudo apt-get install python3-git (Debian/Ubuntu)\n"
                     "        or with: `pip3 install GitPython`\n")
                   , file=sys.stderr)
             return False

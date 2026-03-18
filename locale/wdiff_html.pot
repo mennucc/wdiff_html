@@ -185,7 +185,7 @@ msgstr ""
 #: wdiff_html.py:605
 msgid ""
 "Error: `python-git` is not installed\n"
-"Install it with: sudo apt-get install python-git (Debian/Ubuntu)\n"
+"Install it with: sudo apt-get install python3-git (Debian/Ubuntu)\n"
 "        or with: `pip3 install GitPython`\n"
 msgstr ""
 

@@ -139,8 +139,9 @@ msgid "New file or directory or commit"
 msgstr "Nouveau fichier, répertoire ou commit"
 
 #: wdiff_html.py:556
-msgid "Output file (required for -r mode)"
-msgstr "Fichier de sortie (obligatoire avec l'option -r)"
+msgid "Output HTML file, or output directory in -r/--git mode"
+msgstr ""
+"Fichier HTML de sortie, ou répertoire de sortie en mode -r/--git"
 
 #: wdiff_html.py:558
 msgid "Compare git commits"
@@ -191,10 +192,23 @@ msgid "Hide identical parts behind a toggle"
 msgstr "Masquer les parties identiques derrière un bouton"
 
 #: wdiff_html.py:584
-msgid "Number of context words around differences (default: 10)"
-msgstr "Nombre de mots de contexte autour des différences (par défaut : 10)"
+msgid "Number of context words around differences (implies --hide; default: 10)"
+msgstr ""
+"Nombre de mots de contexte autour des différences (implique --hide ; par "
+"défaut : 10)"
 
 #: wdiff_html.py:592
+msgid "Markup style for differences: style, css, or strike (default: style)"
+msgstr ""
+"Style de balisage pour les différences : style, css ou strike (par défaut : "
+"style)"
+
+#: wdiff_html.py:595
+msgid "Use the Python diff engine: auto (fallback), yes, or no"
+msgstr ""
+"Utiliser le moteur de diff Python : auto (repli), yes ou no"
+
+#: wdiff_html.py:600
 msgid ""
 "Error: wdiff is not installed.Install it with: sudo apt-get install wdiff "
 "(Debian/Ubuntu)"
@@ -205,12 +219,35 @@ msgstr ""
 #: wdiff_html.py:605
 msgid ""
 "Error: `python-git` is not installed\n"
-"Install it with: sudo apt-get install python-git (Debian/Ubuntu)\n"
+"Install it with: sudo apt-get install python3-git (Debian/Ubuntu)\n"
 "        or with: `pip3 install GitPython`\n"
 msgstr ""
 "Erreur : `python-git` n'est pas installé\n"
-"Installez-le avec : sudo apt-get install python-git (Debian/Ubuntu)\n"
+"Installez-le avec : sudo apt-get install python3-git (Debian/Ubuntu)\n"
 "        ou avec : `pip3 install GitPython`\n"
+
+#: wdiff_html.py:629
+msgid ""
+"\n"
+"Examples:\n"
+"  %(prog)s file1.txt file2.txt -o output.html\n"
+"  %(prog)s -r dir1 dir2 -o output_dir\n"
+"  %(prog)s --git OLD NEW -o output_dir\n"
+"  %(prog)s -i -s file1.txt file2.txt -o output.html\n"
+"In recursive and git mode, -o must point to an output directory. One HTML "
+"file is written for each compared file, mirroring its relative path.\n"
+"        "
+msgstr ""
+"\n"
+"Exemples :\n"
+"  %(prog)s file1.txt file2.txt -o output.html\n"
+"  %(prog)s -r dir1 dir2 -o output_dir\n"
+"  %(prog)s --git OLD NEW -o output_dir\n"
+"  %(prog)s -i -s file1.txt file2.txt -o output.html\n"
+"En mode récursif et git, -o doit désigner un répertoire de sortie. Un "
+"fichier HTML est écrit pour chaque fichier comparé, en conservant son "
+"chemin relatif.\n"
+"        "
 
 #: wdiff_html.py:614
 #, python-brace-format
