@@ -1,5 +1,7 @@
 # wdiff_html
 
+[![Tests](https://github.com/mennucc/wdiff_html/actions/workflows/tests.yml/badge.svg)](https://github.com/mennucc/wdiff_html/actions/workflows/tests.yml)
+
 `wdiff_html.py` is a CLI tool that turns word-level diffs into HTML. It wraps GNU `wdiff` when available and provides a pure-Python fallback when `wdiff` is not installed. Output includes colored insertions/deletions and optional collapsing of unchanged regions.
 
 ## Features
