@@ -322,7 +322,10 @@ def run_wdiff(old_file, new_file, wdiff_options, color_mode='style', python_wdif
             new_file
         ])
 
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        # the files given to wdiff are UTF-8 (see escape_html_in_file): decode its
+        # output as UTF-8, not with the encoding of the locale (e.g. LANG=C)
+        result = subprocess.run(cmd, capture_output=True, text=True,
+                                encoding='utf-8', errors='replace')
 
         # wdiff returns:
         # 0 - no differences
@@ -418,7 +421,8 @@ def process_file_pair_body(old_file, new_file, wdiff_options, args,
                 controls_section = ''
 
         if diff_content is None:
-            return False
+            # callers unpack (status, text)
+            return 'error', _("Error: could not compute the differences")
 
         # Handle identical files
         if files_identical:

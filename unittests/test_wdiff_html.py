@@ -295,5 +295,46 @@ class TestMockWdiffHtml(unittest.TestCase):
 
 
 
+
+@unittest.skipUnless(shutil.which('wdiff'), 'the program `wdiff` is not installed')
+class TestReview2026(unittest.TestCase):
+    """Problems found in the 2026 review (see BUGS26.md)."""
+
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.a = os.path.join(self.tmpdir, 'a.txt')
+        self.b = os.path.join(self.tmpdir, 'b.txt')
+        with open(self.a, 'w', encoding='utf-8') as f:
+            f.write('caff\u00e8 uno due\n')
+        with open(self.b, 'w', encoding='utf-8') as f:
+            f.write('caff\u00e8 uno tre\n')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_wdiff_error_returns_status(self):
+        """a failure of wdiff gives ('error', message), not False (ColDoc unpacks it)"""
+        args = types.SimpleNamespace(python_wdiff='no')
+        with contextlib.redirect_stderr(open(os.devnull, 'w')):
+            r = wdiff_html.process_file_pair_body(self.a, self.b, ['--no-such-option'], args)
+        self.assertIsInstance(r, tuple)
+        self.assertEqual(r[0], 'error')
+
+    def test_wdiff_output_decoded_as_utf8(self):
+        """the output of wdiff is UTF-8 also under LANG=C"""
+        import subprocess
+        env = dict(os.environ, LC_ALL='C', PYTHONCOERCECLOCALE='0', PYTHONUTF8='0')
+        code = ('import sys, types; sys.path.insert(0, sys.argv[1]); import wdiff_html as W; '
+                'r = W.process_file_pair_body(sys.argv[2], sys.argv[3], [], '
+                'types.SimpleNamespace(python_wdiff="no")); print(r[0]); print(ascii(r[1]))')
+        p = subprocess.run([sys.executable, '-c', code,
+                            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            self.a, self.b], env=env, capture_output=True, text=True, errors='replace')
+        self.assertEqual(p.returncode, 0, p.stderr[-500:])
+        status, body = p.stdout.split('\n')[:2]
+        self.assertEqual(status, 'diff', body)
+        self.assertIn('caff\\xe8', body)
+
+
 if __name__ == "__main__":
     unittest.main()
