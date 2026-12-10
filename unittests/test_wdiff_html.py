@@ -336,5 +336,50 @@ class TestReview2026(unittest.TestCase):
         self.assertIn('caff\\xe8', body)
 
 
+@unittest.skipUnless(wdiff_html.git is not None and shutil.which('git'), 'needs GitPython and git')
+class TestGitMode(unittest.TestCase):
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmpdir.name)
+        self.old_cwd = os.getcwd()
+
+    def tearDown(self):
+        os.chdir(self.old_cwd)
+        self.tmpdir.cleanup()
+
+    def test_symlink_is_not_followed(self):
+        """--git: a symlink in the repository is compared as its target, not followed (D5)"""
+        import subprocess
+        secret = self.base / 'secret.txt'
+        secret.write_text('TOPSECRET\n', encoding='utf-8')
+        repo = self.base / 'repo'
+        repo.mkdir()
+        env = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@example.org',
+                   GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@example.org')
+        for env_var in ('GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'):
+            env.pop(env_var, None)
+        def g(*a):
+            subprocess.run(['git', *a], cwd=repo, env=env, check=True, capture_output=True)
+        g('init', '-q')
+        (repo / 'a.txt').write_text('alpha beta\n', encoding='utf-8')
+        g('add', 'a.txt')
+        g('commit', '-q', '-m', 'one')
+        os.symlink(str(secret), repo / 'link')
+        (repo / 'a.txt').write_text('alpha gamma\n', encoding='utf-8')
+        g('add', 'a.txt', 'link')
+        g('commit', '-q', '-m', 'two')
+        out = self.base / 'out'
+        os.chdir(repo)
+        with mock.patch.dict(os.environ, {k: v for k, v in env.items()}, clear=True):
+            with contextlib.redirect_stdout(open(os.devnull, 'w')):
+                self.assertTrue(wdiff_html.main(['--git', '-N', '--python-wdiff=yes', 'HEAD', '-o', str(out)]))
+        pages = {p.name: p.read_text(encoding='utf-8') for p in out.rglob('*.html')}
+        self.assertIn('a.txt.html', pages)
+        for name, html in pages.items():
+            self.assertNotIn('TOPSECRET', html, name)
+        self.assertIn(str(secret), pages.get('link.html', ''))
+
+
 if __name__ == "__main__":
     unittest.main()

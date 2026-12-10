@@ -616,12 +616,11 @@ def extract_git(repo, commit, in_path=None):
                 os.makedirs(parent_dir, exist_ok=True)
             data = entry.data_stream.read()
 
-            if entry.mode == 0o120000:
-                # Preserve symlinks when possible
-                os.symlink(data.decode('utf-8'), target_path)
-            else:
-                with open(target_path, 'wb') as fh:
-                    fh.write(data)
+            # a symlink becomes a file holding its target, as `git diff` shows it:
+            # a real symlink would be followed, and the diff of an untrusted
+            # repository could copy any local file into the HTML output
+            with open(target_path, 'wb') as fh:
+                fh.write(data)
     except Exception:
         shutil.rmtree(tmpdir, ignore_errors=True)
         raise
