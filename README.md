@@ -175,3 +175,7 @@ python3 -m unittest unittests/test_wdiff_html.py
 - Output paths mirror input structure in recursive mode.
 - In `-r` and `--git` mode, `-o` must point to a directory.
 - When using `--hide`, controls are shown only if content is actually collapsed.
+
+## License
+BSD 3-Clause, see `LICENSE.txt`.
+Copyright (C) 2025-2026 Andrea C. G. Mennucci (Scuola Normale Superiore).
